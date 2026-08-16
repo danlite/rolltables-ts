@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__plugin_linear_linear",
+      "mcp__claude_ai_Linear"
+    ]
+  }
+}
