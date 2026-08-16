@@ -1,13 +1,14 @@
+import {dirname} from 'path'
+import {parseDice} from './parse'
 import {getDiceRange, parseRange} from './range'
+import {RegisteredTable, Table} from './RegisteredTable'
+import {TableRow} from './TableRow'
 import {
-  MultiDimensionalTableRow,
   Die,
   MultiDimensionalTable,
+  MultiDimensionalTableRow,
   TableRef,
 } from './types'
-import {TableRow} from './TableRow'
-import {parseDice} from './parse'
-import {Table} from './RegisteredTable'
 
 const ROW_SEPARATOR = '|'
 
@@ -31,7 +32,8 @@ const isTableRowArray = (
   input[0].text !== undefined
 
 const parseRollTableRows = (
-  texts: string | Array<string | TableRef>,
+  texts: string | Array<string | TableRef | Table>,
+  tableIdentifier: string,
   simple?: boolean,
 ): TableRow[] => {
   if (typeof texts === 'string') {
@@ -58,13 +60,32 @@ const parseRollTableRows = (
         })
         .filter(<V>(r: V | null): r is V => r !== null)
       ret = [...ret, ...rows]
-    } else {
+    } else if ('path' in item) {
       // Add this "meta" item to the previous row's `meta` array
       const prev = ret[ret.length - 1]
       if (!prev.meta) {
         prev.meta = []
       }
       prev.meta.push(item)
+    } else {
+      const prev = ret[ret.length - 1]
+      if (!prev.inlineTables) {
+        prev.inlineTables = []
+      }
+      const preparedTable = prepareTable(tableIdentifier, item)
+      prev.inlineTables.push(
+        new RegisteredTable(
+          dirname(tableIdentifier) + '/__inline',
+          preparedTable.dice,
+          preparedTable.rows,
+          preparedTable.title,
+          preparedTable.inputs,
+          preparedTable.extraResults,
+          preparedTable.autoEvaluate,
+          preparedTable.selectable,
+          preparedTable.selectablePrompt,
+        ),
+      )
     }
   }
 
@@ -116,6 +137,7 @@ const validateTable = (table: Table): boolean => {
 }
 
 export const prepareTable = (
+  identifier: string,
   input: {
     dice?: Die[] | string
     rows: TableRow[] | string | Array<string | TableRef>
@@ -129,14 +151,8 @@ export const prepareTable = (
     | 'selectablePrompt'
   >,
 ): Table => {
-  const {
-    title,
-    extraResults,
-    rows,
-    inputs,
-    selectable,
-    selectablePrompt,
-  } = input
+  const {title, extraResults, rows, inputs, selectable, selectablePrompt} =
+    input
   const autoEvaluate =
     input.autoEvaluate === undefined ? true : input.autoEvaluate
   let {dice} = input
@@ -147,7 +163,7 @@ export const prepareTable = (
   }
   const parsedRows = isTableRowArray(rows)
     ? rows
-    : parseRollTableRows(rows, simple)
+    : parseRollTableRows(rows, identifier, simple)
 
   const parsedDice =
     typeof dice === 'string'
@@ -194,6 +210,7 @@ export const prepareSimpleTable = (
 }
 
 export const prepareMultiDimensionalTable = (
+  identifier: string,
   input: {
     dice: Die[] | string
     rows: MultiDimensionalTableRow[]
@@ -202,36 +219,27 @@ export const prepareMultiDimensionalTable = (
     'title' | 'extraResults' | 'autoEvaluate' | 'dimensions' | 'inputs'
   >,
 ): Table[] => {
-  const {
-    dimensions,
-    extraResults,
-    rows,
-    dice,
-    title,
-    autoEvaluate,
-    inputs,
-  } = input
+  const {dimensions, extraResults, rows, dice, title, autoEvaluate, inputs} =
+    input
   if (!dimensions) {
     throw new Error('no dimensions provided')
   }
-  return dimensions.map(
-    (dimTitle, dimIndex): Table => {
-      return prepareTable({
-        title: `${title} (${dimTitle})`,
-        autoEvaluate,
-        dice,
-        extraResults,
-        inputs,
-        rows: rows
-          .map((row): TableRow | null => {
-            const range = parseRange(row.range.split('/')[dimIndex])
-            if (range === null) {
-              return null
-            }
-            return new TableRow(range, row.text, row.meta)
-          })
-          .filter((t: TableRow | null): t is TableRow => t !== null),
-      })
-    },
-  )
+  return dimensions.map((dimTitle, dimIndex): Table => {
+    return prepareTable(identifier, {
+      title: `${title} (${dimTitle})`,
+      autoEvaluate,
+      dice,
+      extraResults,
+      inputs,
+      rows: rows
+        .map((row): TableRow | null => {
+          const range = parseRange(row.range.split('/')[dimIndex])
+          if (range === null) {
+            return null
+          }
+          return new TableRow(range, row.text, row.meta)
+        })
+        .filter((t: TableRow | null): t is TableRow => t !== null),
+    })
+  })
 }

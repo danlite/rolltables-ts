@@ -1,48 +1,68 @@
 import {confirm, search} from '@inquirer/prompts'
 import * as fuzzysort from 'fuzzysort'
+import {emitKeypressEvents} from 'readline'
 import {showMetaTableResults} from './debug'
 import {evaluateRollResultTables, rollBundleOrTable} from './rolltables'
 import {getRegistryKeys, getRollable, loadAllTables} from './tables'
-import {RollResult} from './types'
+import {GenericResult, RollResult} from './types'
+
+emitKeypressEvents(process.stdin)
 
 async function main(): Promise<void> {
   process.env.ROLLTABLE_CLI = 'true'
 
-  await loadAllTables()
+  let root: string | undefined
+  for (const argv of process.argv) {
+    const match = argv.match(/--root=(.+)/)
+    if (match) {
+      root = match[1]
+    }
+  }
+
+  await loadAllTables(root)
   const keys = getRegistryKeys()
 
-  // inquirer.registerPrompt('autocomplete', inquirerAutocomplete)
+  let promptingSearch = true
+  const controller = new AbortController()
+  process.stdin.on('keypress', (_key, data) => {
+    if (data.name === 'escape') {
+      promptingSearch = false
+      controller.abort('Pressed Escape key')
+    }
+  })
 
   const promptTableSearch = async (): Promise<{table: string}> => ({
-    table: await search({
-      // type: 'autocomplete',
-      // name: 'table',
-      message: 'Look up a table:',
-      // pageSize: 10,
-      source: async (input) => {
-        // console.log(answersSoFar)
-        return fuzzysort.go(input ?? '', keys).map((r) => ({
-          name: r.target,
-          value: r.target,
-          description: r.target,
-          separator: false,
-        }))
+    table: await search(
+      {
+        message: 'Look up a table:',
+        source: async (input) => {
+          return fuzzysort.go(input ?? '', keys).map((r) => ({
+            name: r.target,
+            value: r.target,
+            description: r.target,
+            separator: false,
+          }))
+        },
       },
-    }),
+      {
+        signal: controller.signal,
+      },
+    ),
   })
 
   const processResults = async (
-    rollResults: RollResult[][],
-  ): Promise<RollResult[][] | null> => {
-    const resultsToExpand = rollResults
+    rollResults: GenericResult[][],
+  ): Promise<GenericResult[][] | null> => {
+    const resultsToExpand: RollResult[] = rollResults
       .reduce((sum, tableResults) => sum.concat(tableResults), [])
       .filter(
-        (r) =>
+        (r): r is RollResult =>
+          'row' in r &&
           r.row.evaluatedMeta === undefined &&
-          r.row.meta &&
+          r.row.meta !== undefined &&
           r.row.meta.length > 0,
       )
-    let otherResults: null | RollResult[][] = null
+    let otherResults: null | GenericResult[][] = null
 
     if (resultsToExpand.length > 0) {
       console.log({resultsToExpand})
@@ -58,26 +78,29 @@ async function main(): Promise<void> {
       }
     }
 
-    await showMetaTableResults(rollResults)
+    showMetaTableResults(rollResults)
 
     return otherResults
   }
 
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const results = await promptTableSearch()
-      .then((answers) => getRollable(answers.table))
-      .then((b) => rollBundleOrTable(b))
+  while (promptingSearch) {
+    try {
+      const results = await promptTableSearch()
+        .then((answers) => getRollable(answers.table))
+        .then((b) => rollBundleOrTable(b))
 
-    await processResults(results)
+      await processResults(results)
 
-    // let otherResults = await processResults(results)
-    // console.log({otherResults: otherResults && otherResults.length})
-    // while (otherResults) {
-    //   otherResults = await processResults(otherResults)
-    // }
-
-    console.log()
+      console.log()
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ExitPromptError') {
+        break
+      } else if (error instanceof Error && error.name === 'AbortPromptError') {
+        // continue
+      } else {
+        throw error
+      }
+    }
   }
 }
 

@@ -210,7 +210,7 @@ export const applyInputsToText = async (
     }
     const tableRef = table.inputs[key]
     existingInputValues[key] = (await rollTableRef(tableRef, {}, table)).map(
-      (r) => r.row.text,
+      (r) => ('row' in r ? r.row.text : r.text),
     )
   }
 

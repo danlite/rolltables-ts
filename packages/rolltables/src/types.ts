@@ -62,17 +62,21 @@ export interface DiceRollResult {
   rolls: number[][]
 }
 
+export interface BasicResult {
+  text: string
+  results: PlaceholderEvaluationResults
+}
+
 export interface RollResult {
   table: RegisteredTable
   dice: Die[]
   total: number
   row: EvaluatedTableRow
-  extraResults?: {
-    text: string
-    results: PlaceholderEvaluationResults
-  }
-  evaluatedTables?: RollResult[][]
+  extraResults?: BasicResult
+  evaluatedTables?: GenericResult[][]
 }
+
+export type GenericResult = RollResult | BasicResult
 
 export interface TableRollOptions {
   dice?: Die[]

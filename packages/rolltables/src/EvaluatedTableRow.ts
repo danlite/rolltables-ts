@@ -1,17 +1,18 @@
-import {TableRow} from './TableRow'
+import {applyInputsToText, evaluatePlaceholders} from './evaluate'
 import {RegisteredTable} from './RegisteredTable'
+import {rollTableRef} from './rolltables'
+import {TableRow} from './TableRow'
 import {
-  RollResult,
+  GenericResult,
   PlaceholderEvaluationResults,
+  RollResult,
   TableRowContext,
 } from './types'
-import {rollTableRef} from './rolltables'
-import {evaluatePlaceholders, applyInputsToText} from './evaluate'
 
 export interface EvaluatedTableRow extends TableRow {
   roll: number
   evaluation: PlaceholderEvaluationResults
-  evaluatedMeta?: RollResult[][]
+  evaluatedMeta?: GenericResult[][]
 }
 
 export class EvaluatedTableRow extends TableRow implements EvaluatedTableRow {
@@ -58,7 +59,7 @@ export class EvaluatedTableRow extends TableRow implements EvaluatedTableRow {
   async evaluateMeta(
     table: RegisteredTable,
     currentDepth: number,
-  ): Promise<RollResult[][]> {
+  ): Promise<GenericResult[][]> {
     if (this.evaluatedMeta) {
       // console.warn('already evaluated meta...')
     }
@@ -76,6 +77,7 @@ export class EvaluatedTableRow extends TableRow implements EvaluatedTableRow {
     for (const identifier of Object.keys(this.evaluation)) {
       context[identifier] = this.evaluation[identifier].result.total
     }
+    // for (const x of this.evaluation)
     return context
   }
 }

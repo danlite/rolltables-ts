@@ -6,6 +6,7 @@ import {RegisteredBundle} from './RegisteredBundle'
 import {RegisteredTable} from './RegisteredTable'
 import {getRollable, isBundle} from './tables'
 import {
+  GenericResult,
   RollResult,
   TableBundleContext,
   TableRef,
@@ -32,7 +33,7 @@ const rangeForResultOnTable = (
 export const evaluateRollResultTables = async (
   rollResult: RollResult,
   currentDepth: number,
-): Promise<RollResult[][]> => {
+): Promise<GenericResult[][]> => {
   if (!rollResult.evaluatedTables) {
     rollResult.evaluatedTables = await rollResult.row.evaluateMeta(
       rollResult.table,
@@ -60,7 +61,7 @@ const valueInContext = (
 export const rollBundleOrTable = async (
   rollable: RegisteredBundle | RegisteredTable,
   opts: TableRollOptions = {},
-): Promise<RollResult[][]> => {
+): Promise<GenericResult[][]> => {
   const currentDepth = opts.currentDepth || 0
   const context: TableBundleContext = {$previousRoll: 0, ...opts.context}
 
@@ -76,8 +77,9 @@ export const rollTableRef = async (
   context: TableRowContext,
   relativeToTable?: RegisteredTable | string,
   currentDepth = 0,
-): Promise<RollResult[]> => {
-  let results: RollResult[] = []
+): Promise<GenericResult[]> => {
+  let results: GenericResult[] = []
+  // console.log('rolling', tableRef.path, 'with context', context)
   const otherRollable = await getRollable(
     tableRef.path,
     typeof relativeToTable === 'string'
@@ -152,6 +154,9 @@ export const testTable = async (table: RegisteredTable): Promise<void> => {
     let displayedTitle: string | null = null
     for (const refResults of related) {
       for (const refResult of refResults) {
+        if (!('table' in refResult)) {
+          continue
+        }
         if (refResult.table.title !== displayedTitle) {
           console.log(chalk.blueBright('  ' + refResult.table.title + ': '))
           displayedTitle = refResult.table.title

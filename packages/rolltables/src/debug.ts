@@ -5,7 +5,7 @@ import convert from 'color-convert'
 import {basename} from 'path'
 import {rollBundleOrTable, testTable} from './rolltables'
 import * as tables from './tables'
-import {RollResult} from './types'
+import {BasicResult, GenericResult, RollResult} from './types'
 
 const hoard = async () => {
   const table = await tables.getRollable('dmg/treasure/hoard-1-loot')
@@ -30,11 +30,16 @@ const hoard = async () => {
     (await result.row.evaluateMeta(table, 0))
       .map((t) =>
         t
+          .filter((r): r is RollResult => 'row' in r)
           .map(
             (r) =>
               r.row.text +
               (r.evaluatedTables
-                ? r.evaluatedTables.map((x) => x.map((y) => ' - ' + y.row.text))
+                ? r.evaluatedTables.map((x) =>
+                    x
+                      .filter((x): x is RollResult => 'row' in x)
+                      .map((y) => ' - ' + y.row.text),
+                  )
                 : ''),
           )
           .join('\n'),
@@ -79,11 +84,16 @@ const villain = async () => {
     (await result.row.evaluateMeta(table, 0))
       .map((t) =>
         t
+          .filter((r): r is RollResult => 'row' in r)
           .map(
             (r) =>
               r.row.text +
               (r.evaluatedTables
-                ? r.evaluatedTables.map((x) => x.map((y) => ' - ' + y.row.text))
+                ? r.evaluatedTables.map((x) =>
+                    x
+                      .filter((x): x is RollResult => 'row' in x)
+                      .map((y) => ' - ' + y.row.text),
+                  )
                 : ''),
           )
           .join('\n'),
@@ -103,6 +113,7 @@ const randomTableRoll = async () => {
     (await result.row.evaluateMeta(table, 0))
       .map((referencedTable) =>
         referencedTable
+          .filter((r): r is RollResult => 'row' in r)
           .map(
             (rollResult) =>
               '- ' +
@@ -111,7 +122,9 @@ const randomTableRoll = async () => {
               rollResult.row.text +
               (rollResult.evaluatedTables
                 ? rollResult.evaluatedTables.map((x) =>
-                    x.map((y) => ' - ' + y.table.title + ': ' + y.row.text),
+                    x
+                      .filter((x): x is RollResult => 'table' in x)
+                      .map((y) => ' - ' + y.table.title + ': ' + y.row.text),
                   )
                 : ''),
           )
@@ -154,9 +167,13 @@ const randomTableRoll = async () => {
 //   return tableResults
 // }
 
-const showTableResults = (tableResults: RollResult[]) => {
+const showTableResults = (tableResults: GenericResult[]) => {
   let shownTitle = ''
   for (const result of tableResults) {
+    if (!('table' in result)) {
+      console.log(formatExtraResults(result))
+      continue
+    }
     if (shownTitle !== result.table.title) {
       console.log(
         chalk.rgb(...convert.keyword.rgb('orange'))(result.table.title),
@@ -170,14 +187,18 @@ const showTableResults = (tableResults: RollResult[]) => {
   }
 }
 
-export const showMetaTableResults = (metaTableResults: RollResult[][]) => {
+export const showMetaTableResults = (metaTableResults: GenericResult[][]) => {
   metaTableResults.forEach((r) => showTableResults(r))
+}
+
+const formatExtraResults = (result: BasicResult) => {
+  return chalk.magenta(result.text)
 }
 
 export const showRollResult = (result: RollResult) => {
   console.log(
     (result.extraResults
-      ? chalk.magenta(result.extraResults.text) + '\n'
+      ? formatExtraResults(result.extraResults) + '\n'
       : '') +
       chalk.cyan(`(${result.total}) `) +
       chalk.white(result.row.text),

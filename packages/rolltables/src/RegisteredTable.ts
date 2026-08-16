@@ -1,11 +1,17 @@
-import {rawlist} from '@inquirer/prompts'
+import {select} from '@inquirer/prompts'
 
 import {rollDice} from './dice'
 import {applyInputsToText, evaluatePlaceholders} from './evaluate'
 import {EvaluatedTableRow} from './EvaluatedTableRow'
 import {getDiceRange, rangeMin} from './range'
 import {TableRow} from './TableRow'
-import {Die, RollResult, TableRef, TableRollOptions} from './types'
+import {
+  Die,
+  GenericResult,
+  RollResult,
+  TableRef,
+  TableRollOptions,
+} from './types'
 
 export interface Table {
   dice: Die[]
@@ -72,21 +78,37 @@ export class RegisteredTable implements RegisteredTable {
   async roll(opts: TableRollOptions = {}): Promise<RollResult> {
     let {dice, total, currentDepth} = opts
     if (this.selectable && total === undefined) {
-      let selectedTotal = 1
+      let selectedTotal: number | null = null
       // TODO: only in context of CLI
       // eslint-disable-next-line no-constant-condition
       if (process.env.ROLLTABLE_CLI) {
-        const answer = await rawlist({
-          message: this.selectablePrompt ?? '',
-          choices: this.rows.map((r) => ({
+        const choices: Array<{
+          name: string
+          short?: string
+          value: number | null
+        }> = [
+          {
+            name: 'RANDOM',
+            value: null,
+          },
+        ]
+        choices.push(
+          ...this.rows.map((r) => ({
             name: r.text,
             short: r.text,
             value: rangeMin(r),
           })),
+        )
+        selectedTotal = await select<number | null>({
+          message: this.selectablePrompt ?? '',
+          choices,
+          default: null,
         })
-        selectedTotal = answer
       }
-      return this.roll({...opts, total: selectedTotal})
+
+      if (selectedTotal !== null) {
+        return this.roll({...opts, total: selectedTotal})
+      }
     }
     const {modifier, reroll} = opts
     if (currentDepth === undefined) {
@@ -116,9 +138,19 @@ export class RegisteredTable implements RegisteredTable {
       inputValues,
       opts.context,
     )
-    let evaluatedTables: RollResult[][] | undefined
+    let evaluatedTables: GenericResult[][] | undefined
     if (this.autoEvaluate && currentDepth < 10) {
       evaluatedTables = await evaluatedRow.evaluateMeta(this, currentDepth + 1)
+
+      if (row.inlineTables) {
+        evaluatedTables.push(
+          await Promise.all(
+            row.inlineTables.map((t) =>
+              t.roll({context: opts.context, currentDepth: currentDepth + 1}),
+            ),
+          ),
+        )
+      }
     }
 
     const extraResults = this.extraResults

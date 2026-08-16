@@ -85,6 +85,7 @@ const registerRollable = (
       identifier,
       bundle.tables,
       bundle.title,
+      bundle.extraResults,
     )
   } else {
     const table = tableOrBundle
@@ -171,10 +172,10 @@ const registerTableFromYaml = (
   if (isBundle(yml)) {
     rollable = yml
   } else if (isTable(yml)) {
-    rollable = prepareTable(yml)
+    rollable = prepareTable(identifier, yml)
   } else if (isMultiDimensionalTable(yml)) {
     return registerRollables(
-      prepareMultiDimensionalTable(yml),
+      prepareMultiDimensionalTable(identifier, yml),
       identifier,
       getDimensionIdentifiers(yml),
     )
