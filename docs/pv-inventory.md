@@ -3,19 +3,18 @@
 Deliverable for the wayfinder ticket [PV inventory](https://linear.app/rpgbits/issue/DEV-80/pv-inventory)
 on the map [Rolltables v3 + Perilous Void prep generator](https://linear.app/rpgbits/issue/DEV-77).
 
-**Status: scaffold.** The agent can't read the book, so this is split into two halves:
-
-- **Agent-filled** — the book's section outline (from the publisher's public
-  description) and everything visible in the 54 imported files under
-  `rolltables-private/tables/perilous-void/`.
-- **`TODO(book)`** — what only the book can answer: each section's generators
-  and procedures, their inputs/outputs, and which are imported. Fill these in
-  by skimming the book's headings; one line per generator is enough.
+**Status: resolved.** Three sources: the publisher's public description, the
+54 imported YAML files, and the **Campaign Dossier** PDF (the book's five
+record sheets, read directly). The sheets pin down the entry shapes and the
+hierarchy — the parts the blocked map tickets need. Remaining `TODO(book)`
+lines are per-section generator lists for content not yet imported; no open
+map decision waits on them, so they fill in naturally as content is imported.
 
 Sources for the section outline: publisher's product page
 ([itch.io](https://lampblack-brimstone.itch.io/the-perilous-void)); a reader's
 [non-review](https://frank-mitchell.com/posts/perilous-void-nonreview/) for the
-list of generators. Book: 168 pages, d10/d100 only.
+list of generators; the **Campaign Dossier** PDF (five record sheets) for
+§1 and §13 and the attribute sets in §4/§5/§9. Book: 168 pages, d10/d100 only.
 
 ## Legend
 
@@ -28,20 +27,28 @@ list of generators. Book: 168 pages, d10/d100 only.
 
 Explains the physical and social hierarchies that organize everything below.
 
-- **Physical hierarchy** (publisher description): sector → star system →
-  world/satellite → site. `TODO(book)`: confirm the exact levels and names.
-- **Social hierarchy**: society → faction → community → NPC. `TODO(book)`: confirm.
+- **Physical hierarchy** (confirmed by the record sheets): **setting → sector
+  (10×10 hex chart) → system (a hex: star + up to 16 satellites across 10
+  orbital positions) → world (a satellite: up to 20 regions/sites) → site (up
+  to 24 areas)**. Each sheet names its parent: system and world carry
+  `Subsector/Hex #`, a site carries `Host`.
+- **Social hierarchy**: interstellar species/societies (up to 6, with a
+  relations diagram) → factions (*faction presence* is recorded per system) →
+  communities (= site classifications) → NPCs. `TODO(book)`: confirm the
+  society→faction→NPC chain in the procedures.
 - imported: n/a (no tables) — but the hierarchy is the shape of the prep
-  generator's document, so record it exactly.
+  generator's document.
 
 ## 2. Setting Creation
 
 Collaborative procedures: **Big Picture** method and **Frontier Snapshot** method
 (star-system focus).
 
-- `TODO(book)`: is this a procedure only, or are there tables (e.g. nature of
-  FTL — the non-review mentions one)? Which of its outputs are inputs to sector
-  creation (tech level? FTL nature? campaign frame)?
+- Outputs (per the Setting Overview sheet): **campaign frame**, **jump tech**
+  (the nature of FTL), **interstellar species**, **interstellar societies &
+  relations** (up to 6 societies, pairwise relations).
+- `TODO(book)`: which of these are tables vs. pure procedure, and which feed
+  sector creation.
 - Record sheet: *setting overview* (see §13).
 - imported: no.
 
@@ -53,6 +60,9 @@ Tables for star types, nebulae, anomalies; produces a sector chart.
   → ? nebulae, anomalies, routes?). Which sector-level outputs feed system
   creation (star type → system contents? "core" vs "frontier" system →
   population-center distribution — see §4)?
+- The Sector Chart sheet is a 10×10 hex grid (`0101`–`1010`) plus a *hex # →
+  contents* list — a sector is a bag of hexes, each holding a system or other
+  contents (nebulae, anomalies).
 - Record sheet: *galactic sector chart*.
 - imported: no.
 
@@ -74,6 +84,11 @@ gas giants, phenomena.
     community type (§9) each maps to and what extra inputs each takes.
 - **Satellites, asteroids, gas giants, phenomena** — `TODO(book)`: generators
   and how many/which are rolled per system. imported: no.
+- System Profile sheet facts: a system = star (name, type) + **# of
+  satellites** (list of up to 16), each satellite in one of **10 orbital
+  positions** banded *close* (1–2) / *near* (3–5) / *far* (6–8) / *extreme*
+  (9–10) — exactly the d10 bands of `world/position-climate.yml` — plus
+  **faction presence** (a cross-reference to §8) recorded at system level.
 - Record sheet: *star system profile*.
 
 ## 5. World Creation
@@ -81,6 +96,15 @@ gas giants, phenomena.
 Procedures determining position, climate, size, type, gravity, atmosphere,
 resources, environmental characteristics ("1,107,072,000 unique worlds").
 
+- The World Profile sheet fixes the attribute set: **classification**
+  (planet/moon), **type** (barren, frozen, arid, oceanic, arboreal, earthlike,
+  volcanic, metallic), **position** (close/near/far/extreme), **climate**
+  (superhot/hot/temperate/cold/supercold), **size** (tiny→huge, with diameter
+  bands), **gravity** (zero/low/moderate/heavy/crushing), **atmosphere**
+  (density none→superdense, composition toxic/corrosive/flammable/delicate
+  mix), **water %** (none→maximal), **resources** (none→ultra-rich), **life**
+  (none/microbial/simple/complex → §6), plus up to 20 **regions/sites**
+  (each → a Site Profile, §9).
 - **Position → Climate** — imported: yes. `world/position-climate.yml`
   (d10 position: Close/Near/Far/Extreme, each with a nested d100 climate
   table that stores `temp` 1–5).
@@ -92,8 +116,9 @@ resources, environmental characteristics ("1,107,072,000 unique worlds").
   (d100 → Barren/Arid/Volcanic/Metallic/Mixed); `cold`, `hot`, `supercold`,
   `temperate` are stubs. `TODO(book)`: confirm the climate×type matrix.
 - **World type detail** — imported: stub (`world/type/{arid,barren,metallic,volcanic}.yml`
-  are `TBD`). `TODO(book)`: what does each type table produce, and what other
-  types exist for the other climates?
+  are `TBD`); the sheet's other four types (frozen, oceanic, arboreal,
+  earthlike) have no files — presumably reached from the stub climates.
+  `TODO(book)`: what each type table produces; the climate×type matrix.
 - **Size, gravity, atmosphere, resources, environmental characteristics** —
   imported: no. `TODO(book)`: list each table and its inputs (size → gravity?
   climate+size → atmosphere? type → resources?).
@@ -156,6 +181,12 @@ megacity — each with resident roles and locations.
 - **Community Problem** — imported: yes. `community/problem.yml` (d10 →
   Disaster/Threat/Shortage) and `problem/{disaster,threat,shortage}.yml`.
   `TODO(book)`: is Problem part of community creation or of §10 developments?
+- The Site Profile sheet's **classification** list: outpost, space station,
+  colony, village, town, city, megacity (town/city/megacity each with a
+  *district* sub-option), plus **region**, **ruin**, **other** — a *site* is
+  broader than a community, and large communities decompose into districts.
+  A site has a **host** (the world/station it sits on), free-form **tags**,
+  and up to 24 **areas** — the inhabitant/location tables populate areas.
 - **Space station, colony, village, town, city, megacity** — imported: no.
   `TODO(book)`: does each have the same shape as outpost (population, primary
   function/type, special feature, profile, inhabitants, locations)? Which
@@ -197,10 +228,31 @@ factions, NPCs.
 Five printable sheets: **setting overview**, **galactic sector chart**,
 **site profile**, **star system profile**, **world profile**.
 
-- These are the book's own notion of *kept things* — the closest thing to a
-  spec for what the prep generator's entries look like. `TODO(book)`: list the
-  fields on each sheet (that is the entry's shape) and which sheet references
-  which (sector chart → system profiles → world profiles → site profiles?).
+All five sheets read from the Campaign Dossier PDF. These are the book's own
+notion of *kept things* — the closest thing to a spec for the prep generator's
+entries.
+
+- **Setting Overview** — campaign frame; jump tech; interstellar species;
+  interstellar societies & relations (relations diagram, 6 numbered slots);
+  notes.
+- **Sector Chart** — sector #; 10×10 hex grid (`0101`–`1010`); *hex # →
+  contents* list.
+- **System Profile** — system name; **subsector/hex #** (→ Sector Chart);
+  star name; star type; # of satellites; **faction presence**; orbit diagram,
+  positions 1–10 banded close/near/far/extreme; satellite/feature list 1–16
+  with notes.
+- **World Profile** — world name; **subsector/hex #** (→ Sector Chart); map
+  scale; classification; position; climate; size (+ diameter); gravity;
+  atmosphere (density + composition); water %; resources; life; two blank
+  hex-globe maps; **regions/sites list 1–20** (→ Site Profiles);
+  features/notes.
+- **Site Profile** — site name; **host** (→ World/System Profile); map scale;
+  classification (incl. districts, region, ruin, other); tags; square-grid
+  map; **areas list 1–24**; features/notes.
+
+Reference chain: sector hexes → system profiles → satellite list → world
+profiles → regions/sites → areas; faction presence hangs off systems;
+species/societies live on the setting sheet.
 - imported: n/a.
 
 ## Feeding graph visible in the import today
@@ -247,8 +299,16 @@ Facts from the import that later map tickets should not lose:
    "choose or roll the position"). Matches the *picked* node state in
    ADR-0002.
 6. **The book's record sheets are entry kinds**: setting, sector, system,
-   world, site. A prep-generator entry likely corresponds to one sheet, and
-   sheets nest (system contains worlds contains sites).
+   world, site (full fields in §13). Sheets nest by one-to-many lists
+   (sector: 100 hexes; system: 16 satellites; world: 20 sites; site: 24
+   areas) and *reference* rather than embed each other (hex #, host).
 7. **Import coverage**: 54 files — 4 bundles, 17 stubs (`TBD`), 33 usable
    tables. Sections 2, 3, 6, 7, 8, 11, 12 have nothing imported; §4/§5 are
    mostly stubs; §9 (outpost only) and §10 (event only) are the usable core.
+8. **Cross-references between entries are on the sheets themselves**: a
+   system's *faction presence*, a site's *host*, a world's *subsector/hex #*.
+   Direct input to *Entry nesting & cross-references*.
+9. **Three of the five sheets are maps** (sector hex chart, world hex globes,
+   site square grid) — the book's kept output isn't just rolled text. The UI
+   ticket must decide whether maps are drawn by hand, generated, or omitted
+   in v1.
