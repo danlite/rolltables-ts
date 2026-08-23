@@ -1,7 +1,9 @@
 import {confirm, search} from '@inquirer/prompts'
+import chalk from 'chalk'
 import * as fuzzysort from 'fuzzysort'
 import {emitKeypressEvents} from 'readline'
 import {showMetaTableResults} from './debug'
+import {RollableNotFoundError} from './errors'
 import {evaluateRollResultTables, rollBundleOrTable} from './rolltables'
 import {getRegistryKeys, getRollable, loadAllTables} from './tables'
 import {GenericResult, RollResult} from './types'
@@ -97,6 +99,12 @@ async function main(): Promise<void> {
         break
       } else if (error instanceof Error && error.name === 'AbortPromptError') {
         // continue
+      } else if (error instanceof RollableNotFoundError) {
+        // A bad ref is a content bug in one table, not a reason to end the
+        // session — report it and go back to the prompt.
+        console.error()
+        console.error(chalk.red(error.message))
+        console.error()
       } else {
         throw error
       }

@@ -1,3 +1,4 @@
+import {RollableNotFoundError} from './errors'
 import {applyInputsToText, evaluatePlaceholders} from './evaluate'
 import {RegisteredTable} from './RegisteredTable'
 import {rollTableRef} from './rolltables'
@@ -66,7 +67,12 @@ export class EvaluatedTableRow extends TableRow implements EvaluatedTableRow {
     const context = this.getContext()
     this.evaluatedMeta = await Promise.all(
       (this.meta || []).map((tableRef) =>
-        rollTableRef(tableRef, context, table, currentDepth),
+        rollTableRef(tableRef, context, table, currentDepth).catch((error) => {
+          if (error instanceof RollableNotFoundError) {
+            throw error.addContext({fromRow: `${this.roll}  ${this.text}`})
+          }
+          throw error
+        }),
       ),
     )
     return this.evaluatedMeta

@@ -1,5 +1,6 @@
 import chalk from 'chalk'
 import convert from 'color-convert'
+import {RollableNotFoundError} from './errors'
 import {parseDice} from './parse'
 import {getDiceRange, Range} from './range'
 import {RegisteredBundle} from './RegisteredBundle'
@@ -98,7 +99,19 @@ export const rollTableRef = async (
       ? relativeToTable
       : relativeToTable?.identifier,
     dimensionInContext(tableRef.dimension, context),
-  )
+  ).catch((error) => {
+    if (error instanceof RollableNotFoundError && relativeToTable) {
+      throw error.addContext(
+        typeof relativeToTable === 'string'
+          ? {fromTable: relativeToTable}
+          : {
+              fromTable: relativeToTable.identifier,
+              fromTitle: relativeToTable.title,
+            },
+      )
+    }
+    throw error
+  })
   const rollCount = valueInContext(tableRef.rollCount, context, 1)
   const modifier = valueInContext(tableRef.modifier, context, 0)
   const reroll: number[] = Array.isArray(tableRef.ignore)

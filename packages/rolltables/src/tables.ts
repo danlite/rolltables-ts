@@ -4,6 +4,7 @@ import * as fs from 'fs'
 import {basename, dirname, extname, resolve} from 'path'
 import * as YAML from 'yaml'
 import {formatDice} from './dice'
+import {nearMisses, RollableNotFoundError} from './errors'
 import {
   getDimensionIdentifiers,
   prepareMultiDimensionalTable,
@@ -298,6 +299,7 @@ export const getRollable = async (
   relativeTo?: string,
   dimension?: number | string,
 ): Promise<RegisteredRollable> => {
+  const requested = path
   if (path.startsWith('.') || path.startsWith('$/')) {
     if (!relativeTo) {
       throw new Error('trying to get relative table without reference')
@@ -325,14 +327,21 @@ export const getRollable = async (
     key.startsWith(path + '/'),
   )
   if (namespaced.length > 0) {
-    throw new Error(
-      `no rollable at ${path}; did you mean one of ` + namespaced.join(', '),
+    throw new RollableNotFoundError(
+      `${path} is a namespace, not a rollable`,
+      {requested, resolved: path, relativeTo, namespaced: namespaced.slice(0, 6)},
     )
   }
 
   const filePath = resolve(TABLE_ROOT, '.' + path + YAML_EXT)
   if (!fs.existsSync(filePath)) {
-    throw new Error(`no rollable at ${path} (looked for ${filePath})`)
+    throw new RollableNotFoundError(`no rollable at ${path}`, {
+      requested,
+      resolved: path,
+      relativeTo,
+      filePath,
+      candidates: nearMisses(path, getRegistryKeys()),
+    })
   }
 
   console.debug(`loading ${path}`)
