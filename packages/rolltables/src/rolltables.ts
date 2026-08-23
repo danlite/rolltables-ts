@@ -44,6 +44,18 @@ export const evaluateRollResultTables = async (
   return rollResult.evaluatedTables
 }
 
+// Unlike valueInContext, a dimension may be a literal name ("Core") as well as a
+// key from context, so a string that names no key is passed through as-is.
+const dimensionInContext = (
+  value: number | string | undefined,
+  context: TableRowContext,
+): number | string | undefined => {
+  if (typeof value === 'string' && value in context) {
+    return context[value]
+  }
+  return value
+}
+
 const valueInContext = (
   value: string | number | undefined,
   context: TableRowContext,
@@ -85,6 +97,7 @@ export const rollTableRef = async (
     typeof relativeToTable === 'string'
       ? relativeToTable
       : relativeToTable?.identifier,
+    dimensionInContext(tableRef.dimension, context),
   )
   const rollCount = valueInContext(tableRef.rollCount, context, 1)
   const modifier = valueInContext(tableRef.modifier, context, 0)

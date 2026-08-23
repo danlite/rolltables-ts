@@ -1,3 +1,4 @@
+import {select} from '@inquirer/prompts'
 import chalk from 'chalk'
 import * as fs from 'fs'
 import {basename, dirname, extname, resolve} from 'path'
@@ -54,6 +55,98 @@ export const isMultiDimensionalTable = (
 }
 
 const registry: {[path: string]: RegisteredRollable} = {}
+
+// A multi-dimensional table registers one RegisteredTable per dimension, under
+// `<root>/<dimension identifier>`. Its root path holds no rollable of its own, so
+// it is indexed here instead: a ref to the root resolves to one of the dimensions.
+interface DimensionedTable {
+  identifier: string
+  title: string
+  dimensions: string[]
+  dimensionIdentifiers: string[]
+  selectableDimension?: boolean
+  selectableDimensionPrompt?: string
+}
+
+const dimensionedTables: {[path: string]: DimensionedTable} = {}
+
+const resolveDimensionIndex = async (
+  dimensioned: DimensionedTable,
+  dimension?: number | string,
+): Promise<number> => {
+  const {dimensions, dimensionIdentifiers, identifier} = dimensioned
+
+  if (dimension !== undefined) {
+    if (typeof dimension === 'number') {
+      if (dimension < 1 || dimension > dimensions.length) {
+        throw new Error(
+          `dimension ${dimension} out of range on ${identifier} ` +
+            `(1-${dimensions.length}: ${dimensions.join(', ')})`,
+        )
+      }
+      return dimension - 1
+    }
+
+    const needle = dimension.toLowerCase()
+    const index = dimensions.findIndex((d) => d.toLowerCase() === needle)
+    if (index >= 0) {
+      return index
+    }
+    const byIdentifier = dimensionIdentifiers.indexOf(needle)
+    if (byIdentifier >= 0) {
+      return byIdentifier
+    }
+    throw new Error(
+      `no dimension "${dimension}" on ${identifier} ` +
+        `(have ${dimensions.join(', ')})`,
+    )
+  }
+
+  if (dimensioned.selectableDimension && process.env.ROLLTABLE_CLI) {
+    const selected = await select<number | null>({
+      message:
+        dimensioned.selectableDimensionPrompt ?? `${dimensioned.title}:`,
+      choices: [
+        {name: 'RANDOM', value: null},
+        ...dimensions.map((d, i) => ({name: d, short: d, value: i})),
+      ],
+      default: null,
+    })
+    if (selected !== null) {
+      return selected
+    }
+  }
+
+  return Math.floor(Math.random() * dimensions.length)
+}
+
+// A multi-dimensional table is registered as one rollable per dimension, under
+// `<root>/<dimension>`. That extra segment is an artifact of the split: the YAML
+// author only ever sees the file. So a relative ref written on a dimension row
+// resolves against the file's own identifier, not the synthesized one.
+const authoringIdentifier = (identifier: string): string => {
+  const root = dirname(identifier)
+  const dimensioned = dimensionedTables[root]
+  if (dimensioned?.dimensionIdentifiers.includes(basename(identifier))) {
+    return root
+  }
+  return identifier
+}
+
+const getDimensionOfTable = async (
+  dimensioned: DimensionedTable,
+  dimension?: number | string,
+): Promise<RegisteredRollable> => {
+  const index = await resolveDimensionIndex(dimensioned, dimension)
+  const identifier =
+    dimensioned.identifier + '/' + dimensioned.dimensionIdentifiers[index]
+  const rollable = registry[identifier]
+  if (!rollable) {
+    throw new Error(`dimension ${identifier} is not registered`)
+  }
+  return rollable
+}
+
 export const showRegistry = (): void => {
   console.log(
     Object.values(registry)
@@ -69,7 +162,10 @@ export const showRegistry = (): void => {
 }
 
 export const getRegistry = (): Registry => registry
-export const getRegistryKeys = (): string[] => Object.keys(registry)
+export const getRegistryKeys = (): string[] => [
+  ...Object.keys(registry),
+  ...Object.keys(dimensionedTables),
+]
 
 const registerRollable = (
   tableOrBundle: Table | TableBundle,
@@ -174,10 +270,19 @@ const registerTableFromYaml = (
   } else if (isTable(yml)) {
     rollable = prepareTable(identifier, yml)
   } else if (isMultiDimensionalTable(yml)) {
+    const dimensionIdentifiers = getDimensionIdentifiers(yml)
+    dimensionedTables[identifier] = {
+      identifier,
+      title: yml.title,
+      dimensions: yml.dimensions,
+      dimensionIdentifiers,
+      selectableDimension: yml.selectableDimension,
+      selectableDimensionPrompt: yml.selectableDimensionPrompt,
+    }
     return registerRollables(
       prepareMultiDimensionalTable(identifier, yml),
       identifier,
-      getDimensionIdentifiers(yml),
+      dimensionIdentifiers,
     )
   } else {
     console.log(yml)
@@ -191,15 +296,17 @@ const registerTableFromYaml = (
 export const getRollable = async (
   path: string,
   relativeTo?: string,
+  dimension?: number | string,
 ): Promise<RegisteredRollable> => {
   if (path.startsWith('.') || path.startsWith('$/')) {
     if (!relativeTo) {
       throw new Error('trying to get relative table without reference')
     }
 
+    const authoredAt = authoringIdentifier(relativeTo)
     const relativeToDir = path.startsWith('$/')
-      ? relativeTo
-      : dirname(relativeTo)
+      ? authoredAt
+      : dirname(authoredAt)
 
     const referencePath = resolve('/', relativeToDir)
     path = resolve(referencePath, path.replace(/^\$\//, ''))
@@ -210,11 +317,29 @@ export const getRollable = async (
     return registry[path]
   }
 
+  if (path in dimensionedTables) {
+    return await getDimensionOfTable(dimensionedTables[path], dimension)
+  }
+
+  const namespaced = Object.keys(registry).filter((key) =>
+    key.startsWith(path + '/'),
+  )
+  if (namespaced.length > 0) {
+    throw new Error(
+      `no rollable at ${path}; did you mean one of ` + namespaced.join(', '),
+    )
+  }
+
+  const filePath = resolve(TABLE_ROOT, '.' + path + YAML_EXT)
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`no rollable at ${path} (looked for ${filePath})`)
+  }
+
   console.debug(`loading ${path}`)
-  // const localPath = '.' + path
-  const registered = registerTableFromYaml(path)
+  const registered = registerTableFromYaml(filePath)
   if (Array.isArray(registered)) {
-    throw new Error('not a single rollable')
+    // A multi-dimensional table; registering it indexed its root.
+    return await getDimensionOfTable(dimensionedTables[path], dimension)
   }
   return registered
 }

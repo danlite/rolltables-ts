@@ -41,6 +41,9 @@ export interface MultiDimensionalTable {
   extraResults?: string
   autoEvaluate?: boolean
   dimensions: string[]
+  // When a ref names no dimension, prompt for one instead of picking at random.
+  selectableDimension?: boolean
+  selectableDimensionPrompt?: string
 }
 
 export interface TableRef {
@@ -52,6 +55,10 @@ export interface TableRef {
   unique?: boolean
   ignore?: number | string | Array<number | string>
   modifier?: number | string
+  // Only for a multi-dimensional table referenced by its root path: a dimension
+  // title ("Core"), its identifier ("core"), a 1-based index, or a key from
+  // context holding that index.
+  dimension?: number | string
   store?: {
     [key: string]: '$roll' | `@${string}`
   }
