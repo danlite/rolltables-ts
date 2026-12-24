@@ -1,7 +1,7 @@
 # rolltables-ts
 
 TypeScript library + CLI for defining random tables in YAML and rolling on them.
-Core package: `packages/rolltables` (`npm run cli`, `npm run debug`, `npx tsc --noEmit`).
+Core package: `packages/rolltables` (`npm run cli`, `npm run roll -- <table>`, `npm run debug`, `npx tsc --noEmit`).
 Table content lives in the sibling repo `../rolltables-private/tables`.
 
 The library is a prototype; see `TODO.md` for the current goal and wart list,

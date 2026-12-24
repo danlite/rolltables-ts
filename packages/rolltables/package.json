@@ -28,6 +28,7 @@
     "build": "tsc",
     "test": "jest",
     "cli": "tsx ./src/cli.ts",
+    "roll": "tsx ./src/roll-once.ts",
     "debug": "tsx ./src/debug.ts"
   },
   "files": [
