@@ -41,11 +41,11 @@ A command that rolls a target rollable — by path or inline — with options fo
 _Avoid_: reference, ref, meta, roll (as a noun)
 
 **Store** (command):
-A command that writes a named value into context, silently.
+A command that writes a named value into context, silently: it sets, adds to, or subtracts from the value under a key. What it writes may be a constant, a value read from context, or a dice roll (recorded like any dice). Adding to or subtracting from an absent key is an error.
 _Avoid_: set, save
 
 **Export**:
-The values a generate command names to bring up from the target into its own context.
+The values a generate command names to bring up from the target run into its own context. Only values the target run itself wrote are eligible — its stores, its own exports, and its roll — never values that came down in the copy; a name the run never wrote is skipped, and the missing value is only an error where something later reads it.
 _Avoid_: return, output
 
 ### Values
@@ -54,7 +54,7 @@ _Avoid_: return, output
 A `[[...]]` token in text that is evaluated when the text runs — a dice expression or a named value read from context.
 
 **Context**:
-The bag of named numeric values available while a body runs; written by store commands and exports, read by placeholders and generate options.
+The bag of named numeric values available while a body runs; written by store commands and exports, read by placeholders and generate options. A generate hands its target a copy of the caller's context, snapshotted when the command runs; the target's writes stay local and reach the caller only through export.
 
 ### Results and kept output
 
