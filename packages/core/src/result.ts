@@ -102,3 +102,20 @@ export const rowStep = (run: Run): TextStep | undefined =>
     TextStep | undefined
 
 export const shownText = (step: TextStep): string => step.typed ?? step.plain
+
+/** A part as plain text. */
+export const printPart = (part: Part): string => {
+  switch (part.kind) {
+    case 'prose':
+    case 'slot':
+      return part.text
+    case 'dice':
+      return String(part.total)
+    case 'value':
+      return part.scaleName ?? String(part.value)
+    case 'percent':
+      return part.chosen
+        ? `*${part.text} (${part.chance}%)*`
+        : `${part.text} (${part.chance}%)`
+  }
+}

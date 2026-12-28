@@ -16,6 +16,7 @@ export {
   type Address,
   type GenerateStep,
   type Part,
+  printPart,
   type Result,
   rowStep,
   type Run,

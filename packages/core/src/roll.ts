@@ -27,6 +27,7 @@ import {
   type Address,
   type GenerateStep,
   type Part,
+  printPart,
   type Result,
   rowStep,
   type Run,
@@ -888,20 +889,4 @@ const rowFor = <T extends {range: Range}>(
   if (total < lowest.range.from) return lowest
   if (total > highest.range.to) return highest
   return rows.find(({range}) => total >= range.from && total <= range.to)
-}
-
-const printPart = (part: Part): string => {
-  switch (part.kind) {
-    case 'prose':
-    case 'slot':
-      return part.text
-    case 'dice':
-      return String(part.total)
-    case 'value':
-      return part.scaleName ?? String(part.value)
-    case 'percent':
-      return part.chosen
-        ? `*${part.text} (${part.chance}%)*`
-        : `${part.text} (${part.chance}%)`
-  }
 }

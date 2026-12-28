@@ -13,6 +13,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint && npm test",
+    "browse": "npm run dev --workspace @rolltables/browser",
     "roll": "tsx packages/cli/src/main.ts roll",
     "check:files": "tsx packages/cli/src/main.ts check",
     "check:tables": "npm run convert && npm run compare && tsx packages/cli/src/check-tables.ts --root=../rolltables-private/tables-v3",
