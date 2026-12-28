@@ -4,27 +4,45 @@ import {useMemo, useState} from 'react'
 import {Input} from './components/ui/input.tsx'
 import {cn} from './lib/utils.ts'
 import {TableTree} from './table-tree.tsx'
-import {buildTree, foldersAbove} from './tree.ts'
+import type {Readmes} from './readmes.ts'
+import {foldersAbove, hrefOf, type TreeNode} from './tree.ts'
 
 const LIMIT = 100
 
-type Props = {library: Library; path: string}
+type Props = {
+  library: Library
+  tree: TreeNode[]
+  readmes: Readmes
+  /** The path of what is on show: a folder's has a slash after it. */
+  path: string
+}
 
-/** Every table by folder, or those that match what is typed. */
-export const Search = ({library, path: current}: Props) => {
+/** Every table by folder, or the tables and books that match what is typed. */
+export const Search = ({library, tree, readmes, path: current}: Props) => {
   const [text, setText] = useState('')
   const tables = useMemo(
     () => library.list().map((one) => ({...one, title: one.title ?? ''})),
     [library],
   )
-  const tree = useMemo(() => buildTree(tables), [tables])
+  // A folder is found by the book or chapter that its README names.
+  const findable = useMemo(
+    () => [
+      ...tables,
+      ...[...readmes]
+        .filter(([path]) => path !== '/')
+        .map(([path, {title}]) => ({path, title})),
+    ],
+    [tables, readmes],
+  )
 
-  // Coming to a table opens the way to it, and what is inside it.
+  // Coming to a table or folder opens the way to it, and what is inside it.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [shown, setShown] = useState('')
   if (shown !== current) {
     setShown(current)
-    setOpen(new Set([...open, ...foldersAbove(current), current]))
+    setOpen(
+      new Set([...open, ...foldersAbove(current), current.replace(/\/$/, '')]),
+    )
   }
   const toggle = (path: string) => {
     const next = new Set(open)
@@ -36,9 +54,9 @@ export const Search = ({library, path: current}: Props) => {
   const found = useMemo(
     () =>
       fuzzysort
-        .go(query, tables, {keys: ['title', 'path'], threshold: 0.4})
+        .go(query, findable, {keys: ['title', 'path'], threshold: 0.4})
         .map(({obj}) => obj),
-    [query, tables],
+    [query, findable],
   )
   const broken = library.problems.filter(({minor}) => !minor)
 
@@ -48,7 +66,7 @@ export const Search = ({library, path: current}: Props) => {
         className="p-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (query && found[0]) location.hash = found[0].path
+          if (query && found[0]) location.hash = hrefOf(found[0].path)
         }}
       >
         <Input
@@ -66,7 +84,7 @@ export const Search = ({library, path: current}: Props) => {
             {found.slice(0, LIMIT).map(({path, title}) => (
               <li key={path}>
                 <a
-                  href={`#${encodeURI(path)}`}
+                  href={hrefOf(path)}
                   aria-current={path === current ? 'page' : undefined}
                   className={cn(
                     'block rounded-md px-2 py-1.5 text-sm hover:bg-muted',
@@ -74,7 +92,7 @@ export const Search = ({library, path: current}: Props) => {
                   )}
                 >
                   <span className="block">
-                    {title || path.split('/').at(-1)}
+                    {title || path.split('/').filter(Boolean).at(-1)}
                   </span>
                   <span className="block text-xs break-words text-muted-foreground">
                     {path}
@@ -84,7 +102,7 @@ export const Search = ({library, path: current}: Props) => {
             ))}
             {found.length === 0 && (
               <li className="px-2 text-sm text-muted-foreground">
-                No table matches.
+                Nothing matches.
               </li>
             )}
             {found.length > LIMIT && (
@@ -96,6 +114,7 @@ export const Search = ({library, path: current}: Props) => {
         ) : (
           <TableTree
             nodes={tree}
+            readmes={readmes}
             current={current}
             open={open}
             onToggle={toggle}

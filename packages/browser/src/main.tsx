@@ -1,7 +1,6 @@
-import type {SourceFile} from '@rolltables/core'
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
-import files from 'virtual:tables'
+import sources, {type Sources} from 'virtual:tables'
 import {App} from './app.tsx'
 import './index.css'
 
@@ -11,14 +10,14 @@ const followScheme = () =>
 dark.addEventListener('change', followScheme)
 followScheme()
 
-/** Calls back with every table whenever one of them is edited. */
-const onEdit = (use: (files: SourceFile[]) => void): (() => void) => {
+/** Calls back with every table and README whenever one is edited. */
+const onEdit = (use: (sources: Sources) => void): (() => void) => {
   import.meta.hot?.on('tables', use)
   return () => import.meta.hot?.off('tables', use)
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App files={files} onEdit={onEdit} />
+    <App sources={sources} onEdit={onEdit} />
   </StrictMode>,
 )

@@ -10,14 +10,22 @@ import {DicesIcon} from 'lucide-react'
 import {useState} from 'react'
 import {Button} from './components/ui/button.tsx'
 import {InputField} from './input-field.tsx'
+import {PathLinks} from './path-links.tsx'
+import type {Readme} from './readmes.ts'
 import {ResultView} from './result-view.tsx'
+import {hrefOf} from './tree.ts'
 
-type Props = {library: Library; path: string}
+type Props = {
+  library: Library
+  path: string
+  /** The README of the folder of the same name, if there is one. */
+  folder?: Readme
+}
 
 const canRoll = (library: Library, path: string): boolean =>
   library.list().some((one) => one.path === path)
 
-export const TablePage = ({library, path}: Props) => {
+export const TablePage = ({library, path, folder}: Props) => {
   const [inputs, setInputs] = useState<Record<string, number | undefined>>({})
   const [rolled, setRolled] = useState<{
     library: Library
@@ -56,7 +64,17 @@ export const TablePage = ({library, path}: Props) => {
         <h1 className="text-2xl font-semibold">
           {title ?? path.split('/').at(-1)}
         </h1>
-        <p className="text-sm text-muted-foreground">{path}</p>
+        <PathLinks path={path} />
+        {folder && (
+          <p className="text-sm">
+            <a
+              href={hrefOf(`${path}/`)}
+              className="underline underline-offset-4 hover:text-muted-foreground"
+            >
+              About {folder.title || 'this folder'}
+            </a>
+          </p>
+        )}
         {instructions && (
           <p className="pt-2 whitespace-pre-line">{instructions}</p>
         )}

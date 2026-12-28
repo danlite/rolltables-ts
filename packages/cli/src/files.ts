@@ -10,8 +10,15 @@ export const TABLES = resolve(
 
 /** Every table file under a folder, with paths relative to it. */
 export const readTableFiles = (root: string): SourceFile[] =>
+  readFiles(root, /\.ya?ml$/)
+
+/** The READMEs that say which book or chapter a folder holds. */
+export const readReadmes = (root: string): SourceFile[] =>
+  readFiles(root, /^README\.md$/)
+
+const readFiles = (root: string, name: RegExp): SourceFile[] =>
   readdirSync(root, {recursive: true, withFileTypes: true})
-    .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
+    .filter((entry) => entry.isFile() && name.test(entry.name))
     .map((entry) => {
       const file = join(entry.parentPath, entry.name)
       return {

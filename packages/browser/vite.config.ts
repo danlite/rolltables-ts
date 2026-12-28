@@ -1,5 +1,5 @@
 import {resolve} from 'node:path'
-import {readTableFiles} from '@rolltables/cli/files'
+import {readReadmes, readTableFiles} from '@rolltables/cli/files'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import {defineConfig, type Plugin} from 'vite'
@@ -10,8 +10,13 @@ const TABLES = resolve(
   '../../../rolltables-private/tables-v3',
 )
 
+const readSources = () => ({
+  tables: readTableFiles(TABLES),
+  readmes: readReadmes(TABLES),
+})
+
 /**
- * Hands every table to the page as `virtual:tables`, and again as a `tables`
+ * Hands every table and README to the page as `virtual:tables`, and again as a `tables`
  * event when any of them changes.
  */
 const tables = (): Plugin => {
@@ -24,7 +29,7 @@ const tables = (): Plugin => {
     resolveId: (source) => (source === name ? id : undefined),
     load: (loaded) =>
       loaded === id
-        ? `export default ${JSON.stringify(readTableFiles(TABLES))}`
+        ? `export default ${JSON.stringify(readSources())}`
         : undefined,
     configureServer({watcher, ws, moduleGraph, config}) {
       let timer: NodeJS.Timeout | undefined
@@ -37,7 +42,7 @@ const tables = (): Plugin => {
           const module = moduleGraph.getModuleById(id)
           if (module) moduleGraph.invalidateModule(module)
           try {
-            ws.send('tables', readTableFiles(TABLES))
+            ws.send('tables', readSources())
           } catch (error) {
             config.logger.error(`Can't read the tables: ${String(error)}`)
           }

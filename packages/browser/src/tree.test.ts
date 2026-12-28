@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest'
-import {buildTree, foldersAbove, type TreeNode} from './tree.ts'
+import {buildTree, foldersAbove, nodeAt, type TreeNode} from './tree.ts'
 
 const drawn = (nodes: TreeNode[], indent = ''): string[] =>
   nodes.flatMap(({name, table, children, count}) => [
@@ -30,4 +30,12 @@ test('knows the folders above a path', () => {
   expect(foldersAbove('/town/inn/rumour')).toEqual(['/town', '/town/inn'])
   expect(foldersAbove('/level-2')).toEqual([])
   expect(foldersAbove('')).toEqual([])
+})
+
+test('finds what is at a path', () => {
+  const tree = buildTree([{path: '/inn'}, {path: '/inn-yard/well'}])
+  expect(nodeAt(tree, '/inn')?.table).toBeDefined()
+  expect(nodeAt(tree, '/inn-yard')?.count).toBe(1)
+  expect(nodeAt(tree, '/inn-yard/well')?.name).toBe('well')
+  expect(nodeAt(tree, '/inn/well')).toBeUndefined()
 })

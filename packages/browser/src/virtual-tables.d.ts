@@ -1,5 +1,6 @@
 declare module 'virtual:tables' {
   import type {SourceFile} from '@rolltables/core'
-  const files: SourceFile[]
-  export default files
+  export type Sources = {tables: SourceFile[]; readmes: SourceFile[]}
+  const sources: Sources
+  export default sources
 }
