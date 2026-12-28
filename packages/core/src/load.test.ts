@@ -67,9 +67,66 @@ describe('a library', () => {
     )
     expect(library.problems).toEqual([])
     expect(library.list()).toEqual([
-      {path: '/wild/weather', title: 'Weather'},
-      {path: '/inn', title: undefined},
+      {path: '/wild/weather', title: 'Weather', reaches: 0, rolledBy: 0},
+      {path: '/inn', title: undefined, reaches: 0, rolledBy: 0},
     ])
+  })
+
+  /** Each rollable as `path reaches rolledBy`. */
+  const linksIn = (tables: Record<string, string>): string[] => {
+    const library = load(files(tables))
+    expect(library.problems).toEqual([])
+    return library
+      .list()
+      .map(({path, reaches, rolledBy}) => `${path} ${reaches} ${rolledBy}`)
+  }
+
+  test('counts what each rollable reaches, and what rolls it', () => {
+    expect(
+      linksIn({
+        town: 'do: [{roll: ./inn}, {roll: ./weather}, {roll: ./weather}]',
+        inn: 'do: [{roll: ./rumour}, {roll: ./weather}]',
+        rumour: ROW,
+        weather: ROW,
+      }),
+    ).toEqual(['/town 3 0', '/inn 2 1', '/rumour 0 1', '/weather 0 2'])
+  })
+
+  test('counts slots, fallbacks and the links of inline rollables', () => {
+    expect(
+      linksIn({
+        slotted: 'slots: {Animal: ./animal}\nrows: ["A {Animal}"]',
+        fallen: `
+inputs: [size]
+fallbacks:
+  - roll: ./size
+    export: [size]
+do: ['[[size]]']`,
+        outer: `
+do:
+  - roll:
+      rows:
+        - row: Inside
+          do: [{roll: ./animal}]`,
+        animal: ROW,
+        size: 'rows: [{row: Big, do: [{store: {size: 1}}]}]',
+      }),
+    ).toEqual([
+      '/slotted 1 0',
+      '/fallen 1 0',
+      '/outer 1 0',
+      '/animal 0 2',
+      '/size 0 1',
+    ])
+  })
+
+  test('counts tables that roll each other in a ring once each', () => {
+    expect(
+      linksIn({
+        a: 'rows: [{row: A, do: [{roll: ./b}, {roll: ./a}]}]',
+        b: 'rows: [{row: B, do: [{roll: ./a}]}]',
+      }),
+    ).toEqual(['/a 1 1', '/b 1 1'])
   })
 
   test('describes a table without rolling it', () => {

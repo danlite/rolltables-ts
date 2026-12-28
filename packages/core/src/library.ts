@@ -12,6 +12,7 @@ import {
 } from './roll.ts'
 import {
   inputsOf,
+  type Links,
   pathOfFile,
   rangesOf,
   type Problem,
@@ -42,10 +43,13 @@ export type InputInfo = {
   fallback?: string
 }
 
+/** A rollable in a library's list, with how it is linked to the others. */
+export type Listed = {path: string; title?: string} & Links
+
 /** Every rollable read from the files a host gave, and the problems found. */
 export type Library = {
   problems: Problem[]
-  list(): {path: string; title?: string}[]
+  list(): Listed[]
   describe(path: string): Description
   run(path: string, inputs?: Values, options?: RollOptions): Outcome
   /** Gives the same result again, as far as the tables are still the same. */
@@ -185,7 +189,12 @@ export const load = (files: SourceFile[]): Library => {
 
   return {
     problems: tables.problems,
-    list: () => [...tables.rollables].map(([path, {title}]) => ({path, title})),
+    list: () =>
+      [...tables.rollables].map(([path, {title}]) => ({
+        path,
+        title,
+        ...tables.links.get(path)!,
+      })),
     describe: (path) => describe(tables, path),
     run: (path, inputs = {}, options = {}) => {
       checkInputs(find(tables, path), inputs)

@@ -3,6 +3,7 @@ export {
   type Description,
   type InputInfo,
   type Library,
+  type Listed,
   load,
   type Outcome,
   type Saved,

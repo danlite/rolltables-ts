@@ -40,10 +40,19 @@ export type Scope = {
   columns?: {input: string; names: string[]}
 }
 
+export type Links = {
+  /** How many other rollables are beneath it, at any depth. */
+  reaches: number
+  /** How many other rollables roll it themselves. */
+  rolledBy: number
+}
+
 export type Tables = {
   problems: Problem[]
   /** Every rollable that can be rolled, by path. */
   rollables: ReadonlyMap<string, Rollable>
+  /** How each rollable is linked to the others, by path. */
+  links: ReadonlyMap<string, Links>
   scopeOf(rollable: Rollable): Scope
 }
 
@@ -185,6 +194,9 @@ export const readTables = (sources: SourceFile[]): Tables => {
   /** Rollables that something rolls with a modifier, total or other dice. */
   const adjusted = new Set<Rollable>()
 
+  /** The paths each file rolls itself, its inline rollables' among them. */
+  const targets = new Map<string, Set<string>>()
+
   /** Every name that something could have given a value. */
   const known = new Set(
     [...scopes.keys()].flatMap((rollable) => [
@@ -233,11 +245,12 @@ export const readTables = (sources: SourceFile[]): Tables => {
         checkValue(link, link[key])
 
       let target: TableFile | undefined
+      let leadsTo: string | undefined
       if ('inline' in link.target) {
         target = link.target.inline
       } else {
         const {path} = link.target
-        const leadsTo = followLink(scope.path, path)
+        leadsTo = followLink(scope.path, path)
         if (!files.has(leadsTo)) {
           report(link, `${path} leads nowhere: there is no ${leadsTo}.`)
           return
@@ -249,6 +262,10 @@ export const readTables = (sources: SourceFile[]): Tables => {
       if (target.kind === 'scale') {
         report(link, "This leads to a scale, which can't be rolled.")
         return
+      }
+      if (leadsTo !== undefined && leadsTo !== scope.path) {
+        if (!targets.has(scope.path)) targets.set(scope.path, new Set())
+        targets.get(scope.path)!.add(leadsTo)
       }
       if (link.modifier || link.total || link.dice) adjusted.add(target)
       if (target.kind === 'bundle') {
@@ -335,12 +352,39 @@ export const readTables = (sources: SourceFile[]): Tables => {
   return {
     problems,
     rollables,
+    links: linksAmong(rollables, targets),
     scopeOf: (rollable) => {
       const scope = scopes.get(rollable)
       if (!scope) throw new Error('This rollable is not in these tables.')
       return scope
     },
   }
+}
+
+/** Counts links among the rollables that can be rolled, leaving out the rest. */
+const linksAmong = (
+  rollables: ReadonlyMap<string, Rollable>,
+  targets: ReadonlyMap<string, ReadonlySet<string>>,
+): Map<string, Links> => {
+  const links = new Map<string, Links>()
+  for (const path of rollables.keys())
+    links.set(path, {reaches: 0, rolledBy: 0})
+  const rolledFrom = (path: string): string[] =>
+    [...(targets.get(path) ?? [])].filter((target) => rollables.has(target))
+
+  for (const [path, own] of links) {
+    // Tables may roll each other in a ring, so each is visited once.
+    const beneath = new Set<string>()
+    const waiting = rolledFrom(path)
+    for (let target; (target = waiting.pop()) !== undefined;) {
+      if (target === path || beneath.has(target)) continue
+      beneath.add(target)
+      waiting.push(...rolledFrom(target))
+    }
+    own.reaches = beneath.size
+    for (const target of rolledFrom(path)) links.get(target)!.rolledBy++
+  }
+  return links
 }
 
 /** The names that a command gives values to. */
