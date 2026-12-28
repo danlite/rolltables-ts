@@ -5,6 +5,7 @@
 import type {
   Command,
   GenerateOptions,
+  Range,
   Rollable,
   Slot,
   TableFile,
@@ -311,3 +312,9 @@ export const rowText = (body: Command[]): string => {
   const text = body.find((command) => command.type === 'text')
   return text ? printText(text.parts) : ''
 }
+
+/** A row's ranges, or its place in the list when it has none written. */
+export const rangesOf = (
+  row: {ranges?: (Range | null)[]},
+  index: number,
+): (Range | null)[] => row.ranges ?? [{from: index + 1, to: index + 1}]

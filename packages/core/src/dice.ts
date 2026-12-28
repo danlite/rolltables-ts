@@ -74,3 +74,72 @@ export const parseDice = (text: string): DiceFormula | undefined => {
 }
 
 export const isDice = (text: string): boolean => parseDice(text) !== undefined
+
+/** One group of like dice, such as the `4d6` in `4d6k3+2`. */
+export type DiceGroup = {
+  sides: number
+  /** Each die's face; dropped ones don't count towards the total. */
+  rolls: {value: number; dropped?: true}[]
+  /** What the group's sum is multiplied by; negative when it is subtracted. */
+  multiplier: number
+}
+
+export type RolledDice = {formula: string; groups: DiceGroup[]; total: number}
+
+/** Rolls one die: a whole number from 1 to `sides`. */
+export type Die = (sides: number) => number
+
+const rollTerm = (term: DiceTerm & {kind: 'dice'}, die: Die): DiceGroup => {
+  const rolls: DiceGroup['rolls'] = Array.from({length: term.count}, () => ({
+    value: die(term.sides),
+  }))
+  if (term.drop) {
+    const inOrder = [...rolls].sort((a, b) => a.value - b.value)
+    if (term.drop.which === 'highest') inOrder.reverse()
+    for (const roll of inOrder.slice(0, term.drop.count)) roll.dropped = true
+  }
+  return {sides: term.sides, rolls, multiplier: term.sign * term.multiplier}
+}
+
+export const rollDice = (written: string, die: Die): RolledDice => {
+  const formula = parseDice(written)
+  if (!formula) throw new Error(`"${written}" is not dice.`)
+  const groups: DiceGroup[] = []
+  let total = 0
+  for (const term of formula.terms) {
+    if (term.kind === 'constant') {
+      total += term.value
+      continue
+    }
+    const group = rollTerm(term, die)
+    groups.push(group)
+    const sum = group.rolls.reduce(
+      (so, {value, dropped}) => so + (dropped ? 0 : value),
+      0,
+    )
+    total += sum * group.multiplier
+  }
+  if (formula.minimum !== undefined) total = Math.max(total, formula.minimum)
+  return {formula: written, groups, total}
+}
+
+/** Every total the dice can give. */
+export const possibleTotals = (written: string): Set<number> => {
+  const formula = parseDice(written)
+  if (!formula) return new Set()
+  let totals = new Set([0])
+  for (const term of formula.terms) {
+    const adds: number[] = []
+    if (term.kind === 'constant') adds.push(term.value)
+    else {
+      const counted = term.count - (term.drop?.count ?? 0)
+      for (let sum = counted; sum <= counted * term.sides; sum++)
+        adds.push(sum * term.sign * term.multiplier)
+    }
+    totals = new Set([...totals].flatMap((sum) => adds.map((add) => sum + add)))
+  }
+  const {minimum} = formula
+  return minimum === undefined
+    ? totals
+    : new Set([...totals].map((total) => Math.max(total, minimum)))
+}

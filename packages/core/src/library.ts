@@ -1,8 +1,11 @@
 import type {Range, Rollable} from './model.ts'
 import {printValue} from './notation.ts'
+import type {Result, Values} from './result.ts'
+import {roll, type RollOptions} from './roll.ts'
 import {
   inputsOf,
   pathOfFile,
+  rangesOf,
   type Problem,
   readTables,
   rowText,
@@ -35,13 +38,10 @@ export type Library = {
   problems: Problem[]
   list(): {path: string; title?: string}[]
   describe(path: string): Description
+  run(path: string, inputs?: Values, options?: RollOptions): Outcome
 }
 
-/** A row's ranges, or its place in the list when it has none written. */
-export const rangesOf = (
-  row: {ranges?: (Range | null)[]},
-  index: number,
-): (Range | null)[] => row.ranges ?? [{from: index + 1, to: index + 1}]
+export type Outcome = {result: Result}
 
 const fallbackFor = (rollable: Rollable, input: string): string | undefined => {
   for (const command of rollable.fallbacks ?? []) {
@@ -89,11 +89,28 @@ const find = (tables: Tables, path: string): Rollable => {
   return rollable
 }
 
+const checkInputs = (rollable: Rollable, inputs: Values): void => {
+  const declared = inputsOf(rollable)
+  for (const [name, value] of Object.entries(inputs)) {
+    if (!declared.includes(name))
+      throw new Error(`"${name}" is not an input of this rollable.`)
+    if (!Number.isInteger(value))
+      throw new Error(`The input ${name} needs a whole number.`)
+  }
+}
+
 export const load = (files: SourceFile[]): Library => {
   const tables = readTables(files)
   return {
     problems: tables.problems,
     list: () => [...tables.rollables].map(([path, {title}]) => ({path, title})),
     describe: (path) => describe(tables, path),
+    run: (path, inputs = {}, options = {}) => {
+      const rollable = find(tables, path)
+      checkInputs(rollable, inputs)
+      return {
+        result: roll(tables, pathOfFile(path), rollable, inputs, options),
+      }
+    },
   }
 }

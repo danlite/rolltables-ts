@@ -1,0 +1,66 @@
+import {type Result, rowStep, type Run, shownText, type Step} from './result.ts'
+
+/** One line of an outline, in pieces so that a host can style them. */
+export type OutlineLine = {
+  /** How far in it sits: 0 for the root. */
+  depth: number
+  kind: 'run' | 'text' | 'unopened' | 'error'
+  title?: string
+  text?: string
+}
+
+const ofRun = (run: Run, depth: number): OutlineLine[] => {
+  const head = rowStep(run)
+  const title = run.target.title ?? run.target.path
+  const text = head && shownText(head)
+  const line: OutlineLine = {depth, kind: 'run', title, text}
+  // An inline table may have neither; what it rolled then takes its place.
+  const shown = Boolean(title || text)
+  const inside = shown ? depth + 1 : depth
+  const steps = [...run.fallbacks, ...run.steps]
+  return [
+    ...(shown ? [line] : []),
+    ...(run.error ? [errorLine(run.error, inside)] : []),
+    ...steps.flatMap((step) => ofStep(step, inside, step === head)),
+  ]
+}
+
+const errorLine = (text: string, depth: number): OutlineLine => ({
+  depth,
+  kind: 'error',
+  text,
+})
+
+const ofStep = (step: Step, depth: number, isHead: boolean): OutlineLine[] => {
+  const error = step.error ? [errorLine(step.error, depth)] : []
+  if (step.kind === 'store') return error
+  if (step.kind === 'text')
+    return isHead
+      ? error
+      : [{depth, kind: 'text', text: shownText(step)}, ...error]
+  if (step.unopened)
+    return [
+      {depth, kind: 'unopened', title: step.target.title ?? step.target.path},
+    ]
+  return [...error, ...step.runs.flatMap((run) => ofRun(run, depth))]
+}
+
+export const outlineLines = (result: Result): OutlineLine[] =>
+  ofRun(result.root, 0)
+
+/** The words of a line, without its indent. */
+export const printLine = ({kind, title, text}: OutlineLine): string =>
+  kind === 'unopened'
+    ? `${title ?? 'A roll'} (not opened)`
+    : kind === 'error'
+      ? `Error: ${text}`
+      : [title, text].filter(Boolean).join(': ')
+
+/** A result as plain indented text. */
+export const outline = (result: Result): string =>
+  outlineLines(result)
+    .map((line) => {
+      const indent = '  '.repeat(line.depth)
+      return indent + printLine(line).replaceAll('\n', `\n${indent}  `)
+    })
+    .join('\n')

@@ -6,7 +6,7 @@ export const isNumber = (text: string): boolean => /^[+-]?\d+$/.test(text)
 
 /** A name a value can be stored under. `$roll` and its kind are read-only. */
 export const isName = (text: string): boolean =>
-  /^[A-Za-z][A-Za-z0-9_]*$/.test(text) && !isDice(text)
+  /^[A-Za-z][A-Za-z0-9_]*$/.test(text) && !/^d\d/i.test(text)
 
 export const isReadableName = (text: string): boolean =>
   isName(text) || /^\$[A-Za-z][A-Za-z0-9_]*$/.test(text)

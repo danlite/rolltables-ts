@@ -1,8 +1,25 @@
+export type {DiceGroup, Die, RolledDice} from './dice.ts'
 export {
   type Description,
   type InputInfo,
   type Library,
   load,
+  type Outcome,
 } from './library.ts'
 export type {Range} from './model.ts'
+export {outline, type OutlineLine, outlineLines, printLine} from './outline.ts'
+export {
+  type Address,
+  type GenerateStep,
+  type Part,
+  type Result,
+  rowStep,
+  type Run,
+  shownText,
+  type Step,
+  type StoreStep,
+  type TextStep,
+  type Values,
+} from './result.ts'
+export type {RollOptions} from './roll.ts'
 export type {Problem, SourceFile} from './tables.ts'
