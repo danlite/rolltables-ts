@@ -49,10 +49,10 @@ _Avoid_: message, arbitrary, extra results, basic result, generic result
 
 **Generate** (command):
 A command that rolls a target rollable — by path or inline — with options for how to roll it and which of its values to export upward. A roll count of zero rolls nothing; a negative one is an error.
-_Avoid_: reference, ref, meta, roll (as a noun)
+_Avoid_: reference, ref, meta, roll (as a noun; in table files the command is written `roll`)
 
 **With** (generate option):
-Values a generate sets in its target's copy of the context, for that run only; how a caller fills an input under another name, or picks a table's column.
+Values a generate sets in its target's copy of the context, for that run only; how a caller fills an input under another name, or picks a table's column. It can only name inputs and columns the target declares.
 _Avoid_: dimension, arguments
 
 **Deferred** (generate option):

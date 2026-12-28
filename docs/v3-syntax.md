@@ -1,0 +1,158 @@
+# v3 YAML syntax
+
+How v3 tables are written, settled in [v3 YAML syntax](https://linear.app/rpgbits/issue/DEV-89). No v3 engine reads this yet. Vocabulary is in `CONTEXT.md`. The examples are made up, not taken from any book.
+
+## Tables and rows
+
+```yaml
+title: Weather
+dice: d10
+rows:
+  - 1-4|Clear
+  - row: 5-8|Rain
+    do:
+      - roll: ./rain-strength
+  - 9-10|Storm
+```
+
+- A row that only shows text is a string: `range|text`, or just the text when rows are numbered in order.
+- A row that does more is `row` (the same string) plus `do`, its commands in order.
+- A row may have a range and no text. Its text then goes in `do`, which is how text can show a value stored just before it (see Values).
+- YAML cuts plain text off at ` #` without an error, and rejects `: `. Quote text that contains either.
+- `instructions` is prose for a person: shown, never run.
+- `choose: Pick the weather` is the choice hint, with its prompt.
+
+## Commands
+
+`do` holds a list of commands wherever it appears: on a row, on a table (run before the row's own), or at the top of a file with no `rows`, which makes that file a bundle.
+
+| Command | Written as |
+|---|---|
+| Text | a plain string |
+| Generate | `roll:` with a path, or a table or bundle written in place |
+| Store | `store:`, `add:` or `subtract:` with name and value pairs |
+
+```yaml
+title: Inn
+do:
+  - store: {guests: 2d6}
+  - "Guests tonight: [[guests]]"
+  - roll: ./rumour
+    rollCount: 2
+    unique: true
+  - roll:
+      title: Innkeeper's mood
+      rows:
+        - Cheerful
+        - Tired
+```
+
+There is no shorthand such as `guests: +1`: YAML reads `+1` as plain 1, which would set the value instead of adding to it.
+
+Options on `roll`: `rollCount`, `unique`, `ignore`, `modifier`, `total`, `dice`, `title`, `export`, `with`, `deferred`.
+
+## Values
+
+A stored value is read by its bare name, with no marker: `total: climate`, `rollCount: guests`. A name starts with a letter and cannot look like dice (`d6`).
+
+`export` lists the names to bring up, or pairs to rename them, new name first:
+
+```yaml
+- roll: ./weather
+  export: [temperature]
+- roll: ./road
+  export: {roadRoll: $roll}
+```
+
+## Text
+
+| Written | Does |
+|---|---|
+| `[[2d6]]` | rolls and shows the total |
+| `[[guests]]` | shows a stored value, by name if it has a scale |
+| `[[human (74%)]], [[elf (26%)]]` | percent text: marks the one that came up |
+| `[Style]` | fills a slot |
+
+```yaml
+title: Inn name
+slots:
+  Animal: ./animal
+  Thing: {roll: ./thing, rollCount: 2, unique: true}
+rows:
+  - The [Animal]
+  - "[Thing:1] and [Thing:2:lower]"
+```
+
+A slot is a path or a `roll` with options. Inside the brackets, `:1` and `:2` pick one of several results, counting from 1, and `:lower` and `:upper` change case.
+
+## Scales
+
+A scale is a file of its own:
+
+```yaml
+title: Temperature
+scale: [Freezing, Mild, Hot]
+```
+
+A file that uses one says which of its values it applies to:
+
+```yaml
+scales: {temperature: ./temperature}
+do:
+  - store: {temperature: Mild}
+  - "It is [[temperature]]."
+```
+
+Positions count from 1, like rows without ranges. `scales` covers the whole file, including tables written in place inside it.
+
+A table whose rows only pick a scale value uses `stores`, which stores the row hit under that name. Each row's text must match a name in the scale.
+
+```yaml
+title: Tonight's temperature
+dice: d6
+scales: {temperature: ./temperature}
+stores: temperature
+rows:
+  - 1-2|Freezing
+  - 3-5|Mild
+  - 6|Hot
+```
+
+## Inputs and columns
+
+`inputs` lists the values a rollable needs. `fallbacks` is a list of ordinary commands, each used only if something it fills is missing.
+
+```yaml
+title: Traveller
+inputs: [temperature, wealth]
+scales: {temperature: ./temperature}
+fallbacks:
+  - store: {temperature: 1d3}
+  - roll: ./background
+    export: [wealth]
+```
+
+`columns` names the input that picks the column, then lists the columns, or gives the path of a scale. Each row has one range per column, `—` where it has none.
+
+```yaml
+title: On the road
+dice: d100
+columns:
+  region: [Coast, Forest]
+fallbacks:
+  - store: {region: 1d2}
+rows:
+  - 01-60/01-20|Merchant
+  - 61-100/—|Fisher
+  - —/21-100|Woodcutter
+```
+
+A caller passes a value with `with: {region: Forest}`. It needs nothing if its own context already has a `region`. `with` can only set inputs and columns that the target declares.
+
+## Paths
+
+`./` and `../` are relative to the file, `$/` is the folder named after the file, and `/` is the root of the tables. One of them is required.
+
+## Problems reported when a table loads
+
+Unknown keys, rows that are neither text nor a range, text cut off by ` #`, links that lead nowhere, `with` naming something its target doesn't declare, and `stores` rows that don't match the scale.
