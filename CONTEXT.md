@@ -18,6 +18,17 @@ One entry in a table, owning a range of roll totals and a body. A total past eit
 **Bundle**:
 A named body — commands run in sequence as one unit.
 
+**Columns**:
+What makes one table hold several side by side, each with its own ranges over the same rows. Which column a run uses is an input; a number past either end uses the first or last column.
+_Avoid_: dimension, multi-dimensional table
+
+**Choice hint**:
+A mark on a table saying a person should be offered the choice of row; where nobody chooses, it is rolled. Any row can be picked without the hint.
+_Avoid_: selectable table
+
+**Instructions**:
+Prose on a rollable that tells a person how to use it; shown, never run.
+
 **Inline rollable**:
 A table or bundle written in place inside a generate command; identified by its position, not a path.
 _Avoid_: inline table, nested table, sub-table, anonymous table
@@ -40,6 +51,14 @@ _Avoid_: message, arbitrary, extra results, basic result, generic result
 A command that rolls a target rollable — by path or inline — with options for how to roll it and which of its values to export upward. A roll count of zero rolls nothing; a negative one is an error.
 _Avoid_: reference, ref, meta, roll (as a noun)
 
+**With** (generate option):
+Values a generate sets in its target's copy of the context, for that run only; how a caller fills an input under another name, or picks a table's column.
+_Avoid_: dimension, arguments
+
+**Deferred** (generate option):
+Marks a generate that is left unrolled until a person asks for it. It cannot export, since nothing later in the body could rely on the values.
+_Avoid_: autoEvaluate, lazy, collapsed
+
 **Total** (generate option):
 A fixed number that picks the target table's row in place of dice; a modifier still applies to it. It cannot be combined with the options that only make sense for dice: dice, ignore, unique and roll count.
 
@@ -52,7 +71,7 @@ A command that writes a named value into context, silently: it sets, adds to, or
 _Avoid_: set, save
 
 **Export**:
-The values a generate command names to bring up from the target run into its own context. Only values the target run itself wrote are eligible — its stores, its own exports, and its roll — never values that came down in the copy; a name the run never wrote is skipped, and the missing value is only an error where something later reads it. A generate that sets a roll count cannot export.
+The values a generate command names to bring up from the target run into its own context. Only values the target run itself wrote are eligible — its stores, its own exports, and its roll — never values that came down in the copy or filled an input; a name the run never wrote is skipped, and the missing value is only an error where something later reads it. A generate that sets a roll count cannot export.
 _Avoid_: return, output
 
 ### Values
@@ -60,8 +79,23 @@ _Avoid_: return, output
 **Placeholder**:
 A `[[...]]` token in text that is evaluated when the text runs — a dice expression or a named value read from context.
 
+**Percent text** (placeholder):
+A run of alternatives written with their chances, all shown with the one that came up marked. It is decided by a d100, recorded like any dice. Chances under 100 in total leave room for none; over 100 is an error.
+
+**Slot**:
+A named gap in a table's text, filled with the text of another table's roll. It targets a table, never a bundle, and takes only the text of the row hit. It rolls when the text first mentions it and is reused for the rest of that table run. It may ask for a change of letter case or for the nth of several rolls. Slots carry text only and never enter the context.
+_Avoid_: input (reserved for values a run needs), template variable
+
+**Input**:
+A named value a rollable declares it needs. It may name a fallback, a constant or something to roll, and one fallback roll may fill several inputs together. A person may supply it instead. An input with no value and no fallback is an error. An input is filled by a value of the same name in the context copied down, or by the generate's _with_; fallbacks for whatever is still missing roll first, in the order declared, before the run's own dice. Once filled it is part of the run's context, so it is copied down to everything the run generates, but it is not something the run wrote, so it is never exported.
+_Avoid_: parameter, argument, slot
+
+**Scale**:
+An ordered list of names, such as climates, gravities or tech levels, whose values are held as positions in the list. The context holds only the number, which may run past either end of the list; text can show the name, using the nearest one.
+_Avoid_: enum, named value
+
 **Context**:
-The bag of named values available while a body runs, always numbers: a scale such as climate or gravity is stored as a number per level. Reading a name that is not there is an error. It is written by store commands and exports, read by placeholders, by store commands, and by the generate options that take a number: roll count, total, modifier, dimension and ignore. A generate hands its target a copy of the caller's context, snapshotted when the command runs; the target's writes stay local and reach the caller only through export.
+The bag of named values available while a body runs, always numbers. Reading a name that is not there is an error. It is filled by inputs and _with_, written by store commands and exports, and read by placeholders, by store commands, and by the generate options that take a number: roll count, total, modifier and ignore. A generate hands its target a copy of the caller's context, snapshotted when the command runs; the target's writes stay local and reach the caller only through export.
 
 **`$roll`**:
 The total that picked a table's row, after any modifier and even when it is past the table's ends. It belongs to that one table run: the table's own bodies can read it and a generate can export it under a name, but it is not part of the context, so it is never copied down to a target. A bundle has none. Names starting with `$` are reserved; store cannot write them.
@@ -78,7 +112,7 @@ A node's stable position in a result tree — the chain of command positions and
 _Avoid_: path (reserved for rollables), node id, locator
 
 **Recording**:
-The per-address record of everything non-deterministic in a run — dice that fell and choices a human made (picked row, typed text, pin). Nothing derived is recorded; replaying a recording recomputes it.
+The per-address record of everything non-deterministic in a run — dice that fell and choices a human made (picked row, typed text, pin, opening a deferred generate). Nothing derived is recorded; replaying a recording recomputes it.
 _Avoid_: seed, trace, transcript, history
 
 **Replay**:
