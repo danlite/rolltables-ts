@@ -2,13 +2,22 @@
 import type {Die} from './dice.ts'
 import type {Range} from './model.ts'
 import {printRange} from './notation.ts'
-import {forget, isWithin, type Recorded, type Recording} from './recording.ts'
+import {
+  forget,
+  isWithin,
+  pinsIn,
+  type Recorded,
+  type Recording,
+} from './recording.ts'
 import type {Address} from './result.ts'
 import type {Place, Places} from './roll.ts'
 import {rangesOf} from './tables.ts'
 
 export type Edit =
-  /** Rolls it again. This also answers a question with "just roll it". */
+  /**
+   * Rolls it again. This also answers a question with "just roll it". A run
+   * that rolled nothing itself has the value that decided it rolled instead.
+   */
   | {do: 'reroll'; at: Address}
   /** Chooses a run's row, and its total too if it matters. */
   | {do: 'pick'; at: Address; row: Range; total?: number}
@@ -45,6 +54,25 @@ const pick = (
     picked: true,
     pinned: true,
   }
+}
+
+/**
+ * Where to reroll so that something changes. A run whose total was given to it,
+ * with no dice beneath it either, leads to where that total was rolled.
+ */
+export const rerollsAt = (
+  recording: Recording,
+  places: Places,
+  at: Address,
+): Address => {
+  const place = places.get(at)
+  const source = place?.kind === 'run' ? place.run.decidedBy : undefined
+  if (source === undefined) return at
+  const hasOwn = Object.entries(recording).some(
+    ([address, {dice, row}]) => (dice || row) && isWithin(address, at),
+  )
+  const isHeld = pinsIn(recording).some((pin) => isWithin(source, pin))
+  return hasOwn || isHeld ? at : rerollsAt(recording, places, source)
 }
 
 /**

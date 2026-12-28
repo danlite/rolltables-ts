@@ -39,6 +39,8 @@ export type Run = {
   modifier?: number
   /** After the modifier. This is `$roll`. */
   total?: number
+  /** Where the total was rolled, when a value gave it rather than dice here. */
+  decidedBy?: Address
   row?: Range
   /** Rolled first, for inputs nobody filled. */
   fallbacks: Step[]

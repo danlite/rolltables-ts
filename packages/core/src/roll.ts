@@ -62,9 +62,16 @@ const failure = (error: unknown): string => {
   throw error
 }
 
-type Context = Map<string, number>
+type Known = {
+  value: number
+  /** The run or step whose dice decided it, unless nothing here did. */
+  from?: Address
+}
 
-const toValues = (context: Context): Values => Object.fromEntries(context)
+type Context = Map<string, Known>
+
+const toValues = (context: Context): Values =>
+  Object.fromEntries([...context].map(([name, {value}]) => [name, value]))
 
 /** What the commands of one run share. */
 type Frame = {
@@ -84,7 +91,7 @@ type Frame = {
 /** How a generate asks for its target to be rolled. */
 type Order = {
   options: Pick<GenerateOptions, 'dice' | 'title'>
-  total?: number
+  total?: Known
   modifier?: number
   refuses?: (total: number) => boolean
   /** Rows the same generate already hit, when they must be unique. */
@@ -157,7 +164,9 @@ export const roll = (
     number: 1,
     path,
     rollable,
-    context: new Map(Object.entries(inputs)),
+    context: new Map(
+      Object.entries(inputs).map(([name, value]) => [name, {value}]),
+    ),
     order: {options: {}},
     depth: 1,
     held: false,
@@ -304,7 +313,7 @@ class Roller {
         if (!row) return
         order.taken?.all.add(row)
         if (run.state === 'rolled') order.taken?.rolled.add(row)
-        if (rollable.stores !== undefined)
+        if (rollable.stores !== undefined) {
           this.command(
             {
               type: 'store',
@@ -320,12 +329,15 @@ class Roller {
             frame,
             run.steps,
           )
+          const stored = frame.context.get(rollable.stores)
+          if (stored) stored.from = address
+        }
       }
       this.body(rollable.body ?? [], 'do', frame)
       if (row && run.row) this.body(row.body, printRange(run.row), frame)
     })
     run.exports = toValues(frame.wrote)
-    if (run.total !== undefined) frame.wrote.set('$roll', run.total)
+    if (run.total !== undefined) frame.wrote.set('$roll', totalOf(run))
     return {run, wrote: frame.wrote}
   }
 
@@ -361,8 +373,8 @@ class Roller {
     if (this.question) return
     run.inputs = Object.fromEntries(
       inputs.flatMap((name) => {
-        const value = context.get(name)
-        return value === undefined ? [] : [[name, value]]
+        const known = context.get(name)
+        return known ? [[name, known.value]] : []
       }),
     )
     const unfilled = inputs.filter((name) => !context.has(name))
@@ -385,7 +397,7 @@ class Roller {
     const rowsIn = (position: number | undefined) => {
       if (columns)
         run.column = nearest(
-          position ?? context.get(columns.input)!,
+          position ?? context.get(columns.input)!.value,
           columns.names.length,
         )
       return table.rows.flatMap((row, index) => {
@@ -424,6 +436,8 @@ class Roller {
           this.record(address, {dice: recorded.dice})
           if (fallen.total + modifier === held) run.dice = fallen
         }
+        if (!picked && order.total && order.total.value + modifier === held)
+          run.decidedBy = order.total.from
         run.total = held
         run.row = hit.range
         hold(hit.range, held)
@@ -434,7 +448,8 @@ class Roller {
 
     const rows = rowsIn(undefined)
     if (order.total !== undefined) {
-      run.total = order.total + modifier
+      run.total = order.total.value + modifier
+      run.decidedBy = order.total.from
     } else {
       const refused = (total: number, taken?: Set<Row>): boolean => {
         const sum = total + modifier
@@ -603,11 +618,15 @@ class Roller {
     return {target: {path}, title: rollable?.title, rollable}
   }
 
-  private read(name: string, frame: Frame): number {
-    const value = name === '$roll' ? frame.run.total : frame.context.get(name)
-    if (value === undefined)
-      throw new RollError(`There is no value called ${name} here.`)
-    return value
+  private read(name: string, {run, context}: Frame): Known {
+    const known =
+      name !== '$roll'
+        ? context.get(name)
+        : run.total !== undefined
+          ? totalOf(run)
+          : undefined
+    if (!known) throw new RollError(`There is no value called ${name} here.`)
+    return known
   }
 
   /** The number a value stands for: a scale's name wins over a stored value. */
@@ -617,16 +636,16 @@ class Roller {
     /** Where any dice in it are recorded. */
     address: Address,
     scale?: string[],
-  ): {value: number; dice?: RolledDice} {
-    if (value.kind === 'number') return {value: value.value}
+  ): Known & {dice?: RolledDice; fixed?: boolean} {
+    if (value.kind === 'number') return {value: value.value, fixed: true}
     if (value.kind === 'dice') {
       const dice = this.dice(value.formula, address)
-      return {value: dice.total, dice}
+      return {value: dice.total, from: address, dice}
     }
     const position = scale?.indexOf(value.name) ?? -1
-    return {
-      value: position === -1 ? this.read(value.name, frame) : position + 1,
-    }
+    return position === -1
+      ? this.read(value.name, frame)
+      : {value: position + 1, fixed: true}
   }
 
   private store(
@@ -636,19 +655,25 @@ class Roller {
     step: StoreStep,
     frame: Frame,
   ): void {
-    const {value, dice} = this.value(
+    const {value, dice, fixed, from} = this.value(
       written,
       frame,
       step.address,
       frame.scope.scales.get(name),
     )
     if (dice) step.dice = dice
-    step.value =
-      op === 'set'
-        ? value
-        : this.read(name, frame) + (op === 'add' ? value : -value)
-    frame.context.set(name, step.value)
-    frame.wrote.set(name, step.value)
+    const old = op === 'set' ? undefined : this.read(name, frame)
+    step.value = old ? old.value + (op === 'add' ? value : -value) : value
+    const known = {
+      value: step.value,
+      // A row that writes a fixed number was picked by the run's own roll.
+      from:
+        from ??
+        old?.from ??
+        (fixed && step.ofRow ? totalOf(frame.run).from : undefined),
+    }
+    frame.context.set(name, known)
+    frame.wrote.set(name, known)
   }
 
   private generate(
@@ -664,20 +689,18 @@ class Roller {
         `This is ${DEPTH_LIMIT} rolls deep, so it goes no further.`,
       )
 
-    const number = (
+    const known = (
       option: 'rollCount' | 'total' | 'modifier',
-    ): number | undefined => {
+    ): Known | undefined => {
       const value = link[option]
-      return (
-        value && this.value(value, frame, `${step.address} > ${option}`).value
-      )
+      return value && this.value(value, frame, `${step.address} > ${option}`)
     }
-    const count = number('rollCount') ?? 1
+    const count = known('rollCount')?.value ?? 1
     if (count < 0) throw new RollError(`It can't be rolled ${count} times.`)
     const order: Order = {
       options: {dice: link.dice, title: link.title},
-      total: number('total'),
-      modifier: number('modifier'),
+      total: known('total'),
+      modifier: known('modifier')?.value,
       refuses: this.refusals(link, frame),
       taken: link.unique && {all: new Set(), rolled: new Set()},
     }
@@ -692,7 +715,7 @@ class Roller {
           frame,
           `${step.address} > with ${name}`,
           scales.get(name),
-        ).value,
+        ),
       )
 
     const numbers = this.runNumbers(step.address, count)
@@ -754,7 +777,7 @@ class Roller {
     const ranges = ignore.map((item): Range => {
       if (item.kind === 'range') return item
       const value =
-        item.kind === 'number' ? item.value : this.read(item.name, frame)
+        item.kind === 'number' ? item.value : this.read(item.name, frame).value
       return {from: value, to: value}
     })
     return (total) => ranges.some(({from, to}) => total >= from && total <= to)
@@ -819,7 +842,7 @@ class Roller {
           ),
         }
       case 'value': {
-        const value = this.read(part.name, frame)
+        const {value} = this.read(part.name, frame)
         const scale = frame.scope.scales.get(part.name)
         return {
           kind: 'value',
@@ -873,6 +896,12 @@ class Roller {
     return {texts: filled.texts, runs}
   }
 }
+
+/** `$roll`, once there is a total. */
+const totalOf = ({total, decidedBy, address}: Run): Known => ({
+  value: total!,
+  from: decidedBy ?? address,
+})
 
 /** A position in a list, or the nearest one to it. */
 const nearest = (position: number, length: number): number =>

@@ -276,6 +276,55 @@ describe('reroll', () => {
     expect(shown(edited)).toBe(lines('/t', '  /a: B', '  /a: C'))
     expect(edited.fresh).toEqual(['#1 > do:/a#1', '#1 > do:/a 2#1'])
   })
+
+  test('of what rolled nothing itself rolls the value that decided it', () => {
+    const {first, edit} = start(
+      {
+        colour: 'title: Colour\nrows: [Red, Blue]',
+        shade: `
+slots: {Red: ./red, Blue: ./blue}
+rows: ["[Red]", "[Blue]"]`,
+        red: 'rows: [Rust, Rose]',
+        blue: 'rows: [Sky, Sea]',
+        t: `
+do: [{store: {colour: 1d2, other: 1d2}}]
+slots:
+  Colour: {roll: ./colour, total: colour}
+  Shade: {roll: ./shade, total: colour}
+  Other: {roll: ./colour, total: other}
+rows: ["[Colour] [Shade], [Other]"]`,
+      },
+      [1, 1, 1, 2],
+    )
+    expect(shown(first)).toBe('/t: Red Rose, Red')
+    const colour = edit(
+      first.saved,
+      {do: 'reroll', at: '#1 > 1:text > [Colour]#1'},
+      [2, 1],
+    )
+    expect(shown(colour)).toBe('/t: Blue Sky, Red')
+    // This one has dice beneath it, so its row stays.
+    const shade = edit(
+      first.saved,
+      {do: 'reroll', at: '#1 > 1:text > [Shade]#1'},
+      [1],
+    )
+    expect(shown(shade)).toBe('/t: Red Rust, Red')
+  })
+
+  test('follows a value to the row that wrote it, unless that is pinned', () => {
+    const {first, edit} = start(
+      {...WORLD, life: 'title: Life\nrows: [Moss, Deer, Lizards]'},
+      [1],
+    )
+    const again = edit(first.saved, {do: 'reroll', at: LIFE}, [2])
+    expect(shown(again)).toContain('Climate: Hot')
+    expect(shown(again)).toContain('Life: Lizards')
+    const pinned = edit(first.saved, {do: 'pin', at: CLIMATE, pinned: true})
+    const held = edit(pinned.saved, {do: 'reroll', at: LIFE})
+    expect(shown(held)).toBe(shown(first))
+    expect(held.removedPins).toEqual([])
+  })
 })
 
 describe('pick', () => {

@@ -1,4 +1,4 @@
-import {applyEdit, type Edit} from './edit.ts'
+import {applyEdit, type Edit, rerollsAt} from './edit.ts'
 import type {Range, Rollable} from './model.ts'
 import {printValue} from './notation.ts'
 import {pinsIn, type Recording} from './recording.ts'
@@ -205,13 +205,17 @@ export const load = (files: SourceFile[]): Library => {
       tables.rollables.has(pathOfFile(saved.path))
         ? outcome(saved, rollSaved(saved, options))
         : {unavailable: `There is nothing to roll at ${saved.path}.`},
-    edit: (saved, edit, options = {}) => {
+    edit: (saved, asked, options = {}) => {
       // Finds what is at each address. Past an open question, or where the
       // tables have changed, this makes up the dice, as nobody will see them.
       let throws = 0
       const before = rollSaved(saved, {
         dice: (sides) => (throws++ % sides) + 1,
       })
+      const edit =
+        asked.do === 'reroll'
+          ? {...asked, at: rerollsAt(saved.recording, before.places, asked.at)}
+          : asked
       const recording = applyEdit(
         saved.recording,
         before.places,
