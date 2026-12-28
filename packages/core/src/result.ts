@@ -1,6 +1,7 @@
 /** What rolling gives back: a tree of runs and steps (`CONTEXT.md`). */
 import type {RolledDice} from './dice.ts'
 import type {Range} from './model.ts'
+import type {RecordedItem} from './recording.ts'
 
 export type Values = Record<string, number>
 
@@ -17,6 +18,8 @@ export type Result = {
   root: Run
   /** The runs and steps that hold an error. */
   errors: Address[]
+  /** What was recorded for places the tables no longer have. */
+  orphans: RecordedItem[]
 }
 
 export type Run = {
@@ -67,6 +70,8 @@ export type GenerateStep = StepBase & {
   target: {path?: string; title?: string}
   /** Deferred, and nobody has asked for it yet. */
   unopened: boolean
+  /** It sets a roll count, so runs can be added and removed. */
+  counted?: true
   runs: Run[]
 }
 

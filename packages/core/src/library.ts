@@ -1,7 +1,15 @@
+import {applyEdit, type Edit} from './edit.ts'
 import type {Range, Rollable} from './model.ts'
 import {printValue} from './notation.ts'
-import type {Result, Values} from './result.ts'
-import {roll, type RollOptions} from './roll.ts'
+import {pinsIn, type Recording} from './recording.ts'
+import type {Address, Result, Values} from './result.ts'
+import {
+  type Question,
+  randomDie,
+  roll,
+  type Rolled,
+  type RollOptions,
+} from './roll.ts'
 import {
   inputsOf,
   pathOfFile,
@@ -40,9 +48,33 @@ export type Library = {
   list(): {path: string; title?: string}[]
   describe(path: string): Description
   run(path: string, inputs?: Values, options?: RollOptions): Outcome
+  /** Gives the same result again, as far as the tables are still the same. */
+  replay(saved: Saved, options?: RollOptions): Outcome | Unavailable
+  /**
+   * Changes one part of a saved roll, which itself is left as it was. What the
+   * change leaves no place for is dropped; `removedPins` are the pins among it.
+   */
+  edit(
+    saved: Saved,
+    edit: Edit,
+    options?: RollOptions,
+  ): Outcome & {removedPins: Address[]}
 }
 
-export type Outcome = {result: Result}
+/** All that a host has to keep to show a roll again or change it. */
+export type Saved = {path: string; inputs: Values; recording: Recording}
+
+export type Outcome = {
+  result: Result
+  saved: Saved
+  /** Set when the roll has stopped for a person to choose. */
+  question?: Question
+  /** Where dice were rolled this time, rather than taken from a recording. */
+  fresh: Address[]
+}
+
+/** Why there is nothing to show of a saved roll. */
+export type Unavailable = {unavailable: string}
 
 const fallbackFor = (rollable: Rollable, input: string): string | undefined => {
   for (const command of rollable.fallbacks ?? []) {
@@ -100,17 +132,78 @@ const checkInputs = (rollable: Rollable, inputs: Values): void => {
   }
 }
 
+const outcome = (
+  {path, inputs}: Saved,
+  {result, recording, question, fresh}: Rolled,
+): Outcome => ({
+  result,
+  saved: {path, inputs, recording},
+  ...(question && {question}),
+  fresh,
+})
+
 export const load = (files: SourceFile[]): Library => {
   const tables = readTables(files)
+  /** Rolls something saved, without the inputs that it no longer has. */
+  const rollSaved = (
+    {path, inputs, recording}: Saved,
+    options: Parameters<typeof roll>[5],
+  ): Rolled => {
+    const rollable = find(tables, path)
+    const declared = inputsOf(rollable)
+    const known = Object.entries(inputs).filter(([name]) =>
+      declared.includes(name),
+    )
+    return roll(
+      tables,
+      pathOfFile(path),
+      rollable,
+      Object.fromEntries(known),
+      recording,
+      options,
+    )
+  }
+
   return {
     problems: tables.problems,
     list: () => [...tables.rollables].map(([path, {title}]) => ({path, title})),
     describe: (path) => describe(tables, path),
     run: (path, inputs = {}, options = {}) => {
-      const rollable = find(tables, path)
-      checkInputs(rollable, inputs)
+      checkInputs(find(tables, path), inputs)
+      const saved = {path: pathOfFile(path), inputs, recording: {}}
+      return outcome(saved, rollSaved(saved, options))
+    },
+    replay: (saved, options = {}) =>
+      tables.rollables.has(pathOfFile(saved.path))
+        ? outcome(saved, rollSaved(saved, options))
+        : {unavailable: `There is nothing to roll at ${saved.path}.`},
+    edit: (saved, edit, options = {}) => {
+      // Finds what is at each address. Nothing needs to be rolled for that,
+      // unless the tables have changed since; it stops at any open question.
+      const before = rollSaved(saved, {stopAtChoices: true, dice: () => 1})
+      const recording = applyEdit(
+        saved.recording,
+        before.places,
+        edit,
+        options.dice ?? randomDie,
+      )
+      const after = rollSaved(
+        {...saved, recording},
+        {...options, ...(edit.do === 'reroll' && {rollAt: edit.at})},
+      )
+      if (!after.question) {
+        // What had no place even before the edit is not for it to drop.
+        const old = new Set(before.result.orphans.map(({address}) => address))
+        const {result} = after
+        for (const {address} of result.orphans)
+          if (!old.has(address)) delete after.recording[address]
+        result.orphans = result.orphans.filter(({address}) => old.has(address))
+      }
       return {
-        result: roll(tables, pathOfFile(path), rollable, inputs, options),
+        ...outcome(saved, after),
+        removedPins: pinsIn(saved.recording).filter(
+          (address) => !after.recording[address]?.pinned,
+        ),
       }
     },
   }

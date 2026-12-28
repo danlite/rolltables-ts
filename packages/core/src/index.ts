@@ -5,8 +5,12 @@ export {
   type Library,
   load,
   type Outcome,
+  type Saved,
+  type Unavailable,
 } from './library.ts'
+export type {Edit} from './edit.ts'
 export type {Range} from './model.ts'
+export type {Recorded, RecordedItem, Recording} from './recording.ts'
 export {outline, type OutlineLine, outlineLines, printLine} from './outline.ts'
 export {
   type Address,
@@ -21,5 +25,5 @@ export {
   type TextStep,
   type Values,
 } from './result.ts'
-export type {RollOptions} from './roll.ts'
+export type {Question, RollOptions} from './roll.ts'
 export type {Problem, SourceFile} from './tables.ts'

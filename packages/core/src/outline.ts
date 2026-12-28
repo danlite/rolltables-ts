@@ -1,10 +1,19 @@
-import {type Result, rowStep, type Run, shownText, type Step} from './result.ts'
+import {
+  type Address,
+  type Result,
+  rowStep,
+  type Run,
+  shownText,
+  type Step,
+} from './result.ts'
 
 /** One line of an outline, in pieces so that a host can style them. */
 export type OutlineLine = {
   /** How far in it sits: 0 for the root. */
   depth: number
   kind: 'run' | 'text' | 'unopened' | 'error'
+  /** The run or step that the line shows. */
+  address: Address
   title?: string
   text?: string
 }
@@ -13,34 +22,45 @@ const ofRun = (run: Run, depth: number): OutlineLine[] => {
   const head = rowStep(run)
   const title = run.target.title ?? run.target.path
   const text = head && shownText(head)
-  const line: OutlineLine = {depth, kind: 'run', title, text}
+  const line: OutlineLine = {
+    depth,
+    kind: 'run',
+    address: run.address,
+    title,
+    text,
+  }
   // An inline table may have neither; what it rolled then takes its place.
   const shown = Boolean(title || text)
   const inside = shown ? depth + 1 : depth
   const steps = [...run.fallbacks, ...run.steps]
   return [
     ...(shown ? [line] : []),
-    ...(run.error ? [errorLine(run.error, inside)] : []),
+    ...(run.error ? [errorLine(run, inside)] : []),
     ...steps.flatMap((step) => ofStep(step, inside, step === head)),
   ]
 }
 
-const errorLine = (text: string, depth: number): OutlineLine => ({
-  depth,
-  kind: 'error',
-  text,
-})
+const errorLine = (
+  {address, error}: Run | Step,
+  depth: number,
+): OutlineLine => ({depth, kind: 'error', address, text: error})
 
 const ofStep = (step: Step, depth: number, isHead: boolean): OutlineLine[] => {
-  const error = step.error ? [errorLine(step.error, depth)] : []
+  const {address} = step
+  const error = step.error ? [errorLine(step, depth)] : []
   if (step.kind === 'store') return error
   if (step.kind === 'text')
     return isHead
       ? error
-      : [{depth, kind: 'text', text: shownText(step)}, ...error]
+      : [{depth, kind: 'text', address, text: shownText(step)}, ...error]
   if (step.unopened)
     return [
-      {depth, kind: 'unopened', title: step.target.title ?? step.target.path},
+      {
+        depth,
+        kind: 'unopened',
+        address,
+        title: step.target.title ?? step.target.path,
+      },
     ]
   return [...error, ...step.runs.flatMap((run) => ofRun(run, depth))]
 }

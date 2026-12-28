@@ -1,5 +1,12 @@
 /** Rolls a rollable: the one executor for tables, bundles, rows and slots. */
-import {type Die, possibleTotals, type RolledDice, rollDice} from './dice.ts'
+import {
+  type Die,
+  facesOf,
+  possibleTotals,
+  rollAgain,
+  type RolledDice,
+  rollDice,
+} from './dice.ts'
 import type {
   Command,
   GenerateOptions,
@@ -15,6 +22,7 @@ import type {
   Value,
 } from './model.ts'
 import {printRange, printText} from './notation.ts'
+import type {Recorded, RecordedItem, Recording} from './recording.ts'
 import {
   type Address,
   type GenerateStep,
@@ -65,6 +73,8 @@ type Frame = {
   wrote: Context
   slots: Map<string, {slot: Slot; texts?: string[]}>
   depth: number
+  /** Whether it or something above it is pinned, which holds its rows. */
+  held: boolean
   /** How many steps of each name there have been, for numbering them. */
   names: Map<string, number>
 }
@@ -76,21 +86,68 @@ type Order = {
   modifier?: number
   refuses?: (total: number) => boolean
   /** Rows the same generate already hit, when they must be unique. */
-  taken?: Set<Row>
+  taken?: {
+    all: Set<Row>
+    /** Without those a person picked, who may pick the same row twice. */
+    rolled: Set<Row>
+  }
 }
 
-export type RollOptions = {dice?: Die}
+export type RollOptions = {
+  dice?: Die
+  /** Stops at a table with a choice hint, to ask which row to take. */
+  stopAtChoices?: boolean
+}
 
-const randomDie: Die = (sides) => Math.floor(Math.random() * sides) + 1
+/** Which row should a run take? Answered with a `pick` or a `reroll`. */
+export type Question = {
+  /** The run that is waiting. */
+  at: Address
+  prompt?: string
+  rows: {range: Range; text: string}[]
+}
+
+/** What an edit needs to know about somewhere in a result. */
+export type Place =
+  | {
+      kind: 'run'
+      run: Run
+      rollable: Rollable
+      /** The generate it belongs to, if its runs can be removed. */
+      owner?: Address
+    }
+  | {kind: 'text' | 'store'}
+  | {
+      kind: 'generate'
+      step: GenerateStep
+      /** What its roll count came to, if it sets one. */
+      count?: number
+    }
+export type Places = Map<Address, Place>
+
+export type Rolled = {
+  result: Result
+  recording: Recording
+  question?: Question
+  /** Where dice were rolled now, rather than taken from the recording. */
+  fresh: Address[]
+  places: Places
+}
+
+export const randomDie: Die = (sides) => Math.floor(Math.random() * sides) + 1
 
 export const roll = (
   tables: Tables,
   path: string,
   rollable: Rollable,
   inputs: Values,
-  options: RollOptions,
-): Result => {
-  const roller = new Roller(tables, options.dice ?? randomDie)
+  recording: Recording,
+  options: RollOptions & {
+    /** Where not to stop, since a person has asked for a roll. */
+    rollAt?: Address
+  },
+): Rolled => {
+  const roller = new Roller(tables, recording, options)
   const {run} = roller.run({
     address: ROOT,
     number: 1,
@@ -99,8 +156,18 @@ export const roll = (
     context: new Map(Object.entries(inputs)),
     order: {options: {}},
     depth: 1,
+    held: false,
   })
-  return {root: run, errors: roller.errors}
+  const {errors, question, fresh, places} = roller
+  const {kept, unused, orphans} = roller.recorded()
+  return {
+    // Until the roll is finished, there is no telling what has no place in it.
+    result: {root: run, errors, orphans: question ? [] : orphans},
+    recording: {...unused, ...kept},
+    question,
+    fresh,
+    places,
+  }
 }
 
 class Roller {
@@ -108,14 +175,58 @@ class Roller {
   private runs = 0
   private readonly tables: Tables
   private readonly die: Die
+  private readonly before: Recording
+  private readonly options: RollOptions & {rollAt?: Address}
+  private readonly after: Recording = {}
+  private readonly used = new Set<Address>()
+  /** Choices whose place is still there, but which it no longer allows. */
+  private readonly lost: RecordedItem[] = []
+  readonly fresh: Address[] = []
+  readonly places: Places = new Map()
+  /** Once there is one, nothing more is rolled. */
+  question?: Question
 
-  constructor(tables: Tables, die: Die) {
+  constructor(
+    tables: Tables,
+    recording: Recording,
+    options: RollOptions & {rollAt?: Address},
+  ) {
     this.tables = tables
-    this.die = die
+    this.before = recording
+    this.options = options
+    this.die = options.dice ?? randomDie
   }
 
-  private dice(formula: string): RolledDice {
-    return rollDice(formula, this.die)
+  recorded(): {kept: Recording; unused: Recording; orphans: RecordedItem[]} {
+    const unused = Object.entries(this.before).filter(
+      ([address]) => !this.used.has(address),
+    )
+    return {
+      kept: this.after,
+      unused: Object.fromEntries(unused),
+      orphans: [
+        ...this.lost,
+        ...unused.map(([address, recorded]) => ({address, recorded})),
+      ],
+    }
+  }
+
+  private recall(address: Address): Recorded | undefined {
+    this.used.add(address)
+    return this.before[address]
+  }
+
+  private record(address: Address, recorded: Recorded): void {
+    this.after[address] = {...this.after[address], ...recorded}
+  }
+
+  private dice(formula: string, address: Address): RolledDice {
+    const faces = this.recall(address)?.dice
+    const again = faces && rollAgain(formula, faces)
+    if (!again) this.fresh.push(address)
+    const dice = again ?? rollDice(formula, this.die)
+    this.record(address, {dice: facesOf(dice)})
+    return dice
   }
 
   /** Does something that may fail, noting the error on the step or run. */
@@ -136,20 +247,26 @@ class Roller {
     context: Context
     order: Order
     depth: number
-  }): {run: Run; wrote: Context; row?: Row} {
-    const {address, number, path, rollable, order, depth} = request
+    held: boolean
+    owner?: Address
+  }): {run: Run; wrote: Context} {
+    const {address, number, path, rollable, order, depth, owner} = request
     this.runs++
+    const recorded = this.recall(address)
+    const pinned = recorded?.pinned === true
+    if (pinned) this.record(address, {pinned})
     const run: Run = {
       address,
       number,
       target: {path, title: order.options.title ?? rollable.title},
       state: 'rolled',
-      pinned: false,
+      pinned,
       inputs: {},
       exports: {},
       fallbacks: [],
       steps: [],
     }
+    this.places.set(address, {kind: 'run', run, rollable, owner})
     const frame: Frame = {
       run,
       scope: this.tables.scopeOf(rollable),
@@ -161,14 +278,18 @@ class Roller {
           : [],
       ),
       depth,
+      held: request.held || pinned,
       names: new Map(),
     }
-    let row: Row | undefined
     this.attempt(run, () => {
       this.fillInputs(rollable, frame)
+      if (this.question) return
+      let row: Row | undefined
       if (rollable.kind === 'table') {
-        row = this.chooseRow(rollable, order, frame)
-        order.taken?.add(row)
+        row = this.chooseRow(rollable, order, frame, recorded)
+        if (!row) return
+        order.taken?.all.add(row)
+        if (run.state === 'rolled') order.taken?.rolled.add(row)
         if (rollable.stores !== undefined)
           this.command(
             {
@@ -191,7 +312,7 @@ class Roller {
     })
     run.exports = toValues(frame.wrote)
     if (run.total !== undefined) frame.wrote.set('$roll', run.total)
-    return {run, wrote: frame.wrote, row}
+    return {run, wrote: frame.wrote}
   }
 
   /** Runs fallbacks for the inputs that nothing has filled. */
@@ -225,6 +346,7 @@ class Roller {
         if (value !== undefined) context.set(name, value)
       }
     }
+    if (this.question) return
     run.inputs = Object.fromEntries(
       inputs.flatMap((name) => {
         const value = context.get(name)
@@ -238,64 +360,151 @@ class Roller {
       )
   }
 
-  private chooseRow(table: Table, order: Order, frame: Frame): Row {
+  /** Gives nothing if it has a question for a person instead. */
+  private chooseRow(
+    table: Table,
+    order: Order,
+    frame: Frame,
+    recorded: Recorded = {},
+  ): Row | undefined {
     const {run, scope, context} = frame
-    let column = 0
-    if (scope.columns) {
-      const {input, names} = scope.columns
-      column = nearest(context.get(input)!, names.length)
-      run.column = column
-      column--
+    const {address} = run
+    const {columns} = scope
+    const rowsIn = (position: number | undefined) => {
+      if (columns)
+        run.column = nearest(
+          position ?? context.get(columns.input)!,
+          columns.names.length,
+        )
+      return table.rows.flatMap((row, index) => {
+        const range = rangesOf(row, index)[(run.column ?? 1) - 1]
+        return range ? [{row, range}] : []
+      })
     }
-    const rows = table.rows.flatMap((row, index) => {
-      const range = rangesOf(row, index)[column]
-      return range ? [{row, range}] : []
-    })
+    const hold = (range: Range, total: number): void =>
+      this.record(address, {
+        row: range,
+        total,
+        ...(run.column !== undefined && {column: run.column}),
+      })
     const modifier = order.modifier ?? 0
     if (modifier !== 0) run.modifier = modifier
+    const formula =
+      order.options.dice ??
+      table.dice ??
+      (table.rows[0].ranges ? undefined : `d${table.rows.length}`)
+    const fallen = formula && recorded.dice && rollAgain(formula, recorded.dice)
 
+    const {row: chosen, total: held, picked} = recorded
+    if (chosen && held !== undefined && (frame.held || picked)) {
+      const rows = rowsIn(recorded.column)
+      const hit =
+        rows.find(
+          ({range}) => range.from === chosen.from && range.to === chosen.to,
+        ) ?? rows.find(({range}) => held >= range.from && held <= range.to)
+      if (hit) {
+        if (picked) {
+          run.state = 'picked'
+          this.record(address, {picked})
+        }
+        if (fallen) {
+          // They still count once it is unpinned.
+          this.record(address, {dice: recorded.dice})
+          if (fallen.total + modifier === held) run.dice = fallen
+        }
+        run.total = held
+        run.row = hit.range
+        hold(hit.range, held)
+        return hit.row
+      }
+      if (picked) this.lost.push({address, recorded})
+    }
+
+    const rows = rowsIn(undefined)
     if (order.total !== undefined) {
       run.total = order.total + modifier
     } else {
-      const formula =
-        order.options.dice ??
-        table.dice ??
-        (table.rows[0].ranges ? undefined : `d${table.rows.length}`)
-      if (formula === undefined)
-        throw new RollError(
-          'This table has no dice, so it can only be used with total.',
-        )
-      const refused = (total: number): boolean => {
+      const refused = (total: number, taken?: Set<Row>): boolean => {
         const sum = total + modifier
         if (order.refuses?.(sum)) return true
-        const hit = order.taken?.size && rowFor(rows, sum)
-        return hit ? order.taken!.has(hit.row) : false
+        const hit = taken?.size && rowFor(rows, sum)
+        return hit ? taken.has(hit.row) : false
       }
-      const mayRefuse = Boolean(order.refuses) || Boolean(order.taken?.size)
-      const nothingLeft = () =>
-        new RollError(
-          'There is nothing left to roll: every total is ruled out.',
+      if (fallen && !refused(fallen.total, order.taken?.rolled)) {
+        run.dice = fallen
+      } else if (
+        this.options.stopAtChoices &&
+        table.choose !== undefined &&
+        this.options.rollAt !== address
+      ) {
+        this.ask(table.choose, rows, order, address)
+        return undefined
+      } else {
+        if (formula === undefined)
+          throw new RollError(
+            'This table has no dice, so it can only be used with total.',
+          )
+        run.dice = this.allowed(
+          formula,
+          (total) => refused(total, order.taken?.all),
+          Boolean(order.refuses ?? order.taken?.all.size),
         )
-      if (mayRefuse && [...possibleTotals(formula)].every(refused))
-        throw nothingLeft()
-      let dice = this.dice(formula)
-      for (let tries = 1; mayRefuse && refused(dice.total); tries++) {
-        if (tries >= TRY_LIMIT) throw nothingLeft()
-        dice = this.dice(formula)
+        this.fresh.push(address)
       }
-      run.dice = dice
-      run.total = dice.total + modifier
+      this.record(address, {dice: facesOf(run.dice)})
+      run.total = run.dice.total + modifier
     }
 
     const hit = rowFor(rows, run.total)
     if (!hit)
       throw new RollError(
         rows.length === 0
-          ? `No row has a range in the column ${scope.columns?.names[column]}.`
+          ? `No row has a range in the column ${columns?.names[run.column! - 1]}.`
           : `No row covers ${run.total}.`,
       )
     run.row = hit.range
+    if (frame.held) hold(hit.range, run.total)
     return hit.row
+  }
+
+  private ask(
+    prompt: string,
+    rows: {row: Row; range: Range}[],
+    {refuses, taken}: Order,
+    at: Address,
+  ): void {
+    const allowed = ({row, range: {from, to}}: (typeof rows)[number]) => {
+      if (taken?.all.has(row)) return false
+      if (!refuses) return true
+      for (let total = from; total <= to; total++)
+        if (!refuses(total)) return true
+      return false
+    }
+    this.question = {
+      at,
+      prompt,
+      rows: rows
+        .filter(allowed)
+        .map(({row, range}) => ({range, text: rowText(row.body)})),
+    }
+  }
+
+  /** Rolls until the total isn't refused. */
+  private allowed(
+    formula: string,
+    refused: (total: number) => boolean,
+    mayRefuse: boolean,
+  ): RolledDice {
+    const nothingLeft = () =>
+      new RollError('There is nothing left to roll: every total is ruled out.')
+    if (mayRefuse && [...possibleTotals(formula)].every(refused))
+      throw nothingLeft()
+    let dice = rollDice(formula, this.die)
+    for (let tries = 1; mayRefuse && refused(dice.total); tries++) {
+      if (tries >= TRY_LIMIT) throw nothingLeft()
+      dice = rollDice(formula, this.die)
+    }
+    return dice
   }
 
   private body(commands: Command[], section: string, frame: Frame): void {
@@ -309,6 +518,7 @@ class Roller {
     frame: Frame,
     steps: Step[],
   ): void {
+    if (this.question) return
     /** The step's address, numbered if the body has had one alike. */
     const base = (name: string) => {
       const key = `${section}:${name}`
@@ -328,6 +538,7 @@ class Roller {
         pinned: false,
       }
       steps.push(step)
+      this.places.set(step.address, {kind: 'text'})
       this.text(command, step, frame)
     } else if (command.type === 'generate') {
       const {target, title} = this.targetOf(command.target, frame.scope)
@@ -335,10 +546,17 @@ class Roller {
         ...base(target.path ?? 'inline'),
         kind: 'generate',
         target: {...target, title: command.title ?? title},
-        unopened: command.deferred === true,
+        unopened: false,
+        ...(command.rollCount && {counted: true}),
         runs: [],
       }
       steps.push(step)
+      this.places.set(step.address, {kind: 'generate', step})
+      if (command.deferred) {
+        const opened = this.recall(step.address)?.opened
+        if (opened) this.record(step.address, {opened})
+        else step.unopened = true
+      }
       if (!step.unopened)
         this.attempt(step, () => this.generate(command, step, frame))
     } else {
@@ -352,6 +570,7 @@ class Roller {
           name,
         }
         steps.push(step)
+        this.places.set(step.address, {kind: 'store'})
         this.attempt(step, () =>
           this.store(command.op, name, value, step, frame),
         )
@@ -381,11 +600,13 @@ class Roller {
   private value(
     value: Value,
     frame: Frame,
+    /** Where any dice in it are recorded. */
+    address: Address,
     scale?: string[],
   ): {value: number; dice?: RolledDice} {
     if (value.kind === 'number') return {value: value.value}
     if (value.kind === 'dice') {
-      const dice = this.dice(value.formula)
+      const dice = this.dice(value.formula, address)
       return {value: dice.total, dice}
     }
     const position = scale?.indexOf(value.name) ?? -1
@@ -404,6 +625,7 @@ class Roller {
     const {value, dice} = this.value(
       written,
       frame,
+      step.address,
       frame.scope.scales.get(name),
     )
     if (dice) step.dice = dice
@@ -428,24 +650,49 @@ class Roller {
         `This is ${DEPTH_LIMIT} rolls deep, so it goes no further.`,
       )
 
-    const number = (value: Value | undefined): number | undefined =>
-      value && this.value(value, frame).value
-    const count = number(link.rollCount) ?? 1
+    const number = (
+      option: 'rollCount' | 'total' | 'modifier',
+    ): number | undefined => {
+      const value = link[option]
+      return (
+        value && this.value(value, frame, `${step.address} > ${option}`).value
+      )
+    }
+    const count = number('rollCount') ?? 1
     if (count < 0) throw new RollError(`It can't be rolled ${count} times.`)
     const order: Order = {
       options: {dice: link.dice, title: link.title},
-      total: number(link.total),
-      modifier: number(link.modifier),
+      total: number('total'),
+      modifier: number('modifier'),
       refuses: this.refusals(link, frame),
-      taken: link.unique && new Set(),
+      taken: link.unique && {all: new Set(), rolled: new Set()},
     }
 
     const context = new Map(frame.context)
     const {scales} = this.tables.scopeOf(rollable)
     for (const {name, value} of link.with ?? [])
-      context.set(name, this.value(value, frame, scales.get(name)).value)
+      context.set(
+        name,
+        this.value(
+          value,
+          frame,
+          `${step.address} > with ${name}`,
+          scales.get(name),
+        ).value,
+      )
 
-    for (let run = 1; run <= count; run++) {
+    const numbers = this.runNumbers(step.address, count)
+    const owner = this.places.has(step.address) && link.rollCount
+    // What is already rolled goes first, so that a unique roll made now avoids
+    // it too, whichever comes first in the result.
+    const isRolled = (run: number): number => {
+      const {dice, row} = this.before[`${step.address}#${run}`] ?? {}
+      return dice || row ? 0 : 1
+    }
+    if (link.unique) numbers.sort((a, b) => isRolled(a) - isRolled(b) || a - b)
+
+    for (const run of numbers) {
+      if (this.question) break
       if (this.runs >= RUN_LIMIT)
         throw new RollError(
           `This has rolled ${RUN_LIMIT} times, so it goes no further.`,
@@ -458,8 +705,11 @@ class Roller {
         context,
         order,
         depth: frame.depth + 1,
+        held: frame.held,
+        ...(owner && {owner: step.address}),
       })
       step.runs.push(done.run)
+      step.runs.sort((a, b) => a.number - b.number)
       for (const {name, from} of link.export ?? []) {
         const value = done.wrote.get(from)
         if (value === undefined) continue
@@ -467,6 +717,22 @@ class Roller {
         frame.wrote.set(name, value)
       }
     }
+  }
+
+  /** The runs a roll count asks for, with those a person added or removed. */
+  private runNumbers(address: Address, count: number): number[] {
+    const numbers = new Set(
+      Array.from({length: count}, (_, index) => index + 1),
+    )
+    const place = this.places.get(address)
+    if (place?.kind !== 'generate' || !place.step.counted) return [...numbers]
+    place.count = count
+    const {added, removed} = this.recall(address) ?? {}
+    if (added) this.record(address, {added})
+    if (removed) this.record(address, {removed})
+    for (const run of added ?? []) numbers.add(run)
+    for (const run of removed ?? []) numbers.delete(run)
+    return [...numbers].sort((a, b) => a - b)
   }
 
   private refusals({ignore}: GenerateOptions, frame: Frame): Order['refuses'] {
@@ -481,18 +747,33 @@ class Roller {
   }
 
   private text(command: TextCommand, step: TextStep, frame: Frame): void {
+    const {text, pinned} = this.recall(step.address) ?? {}
+    if (text !== undefined) {
+      step.typed = text
+      this.record(step.address, {text})
+    }
+    if (pinned) {
+      step.pinned = true
+      this.record(step.address, {pinned})
+    }
     let percentLeft: number | undefined
+    let diceParts = 0
     const errors: string[] = []
     for (const part of command.parts) {
+      if (this.question) break
+      if (part.kind === 'dice') diceParts++
       try {
         if (part.kind === 'percent' && percentLeft === undefined)
-          step.percent = percentLeft = this.dice('d100').total
+          step.percent = percentLeft = this.dice(
+            'd100',
+            `${step.address} > %`,
+          ).total
         const chosen =
           part.kind === 'percent' &&
           percentLeft! > 0 &&
           percentLeft! <= part.chance
         if (part.kind === 'percent') percentLeft! -= part.chance
-        step.parts.push(this.part(part, chosen, step, frame))
+        step.parts.push(this.part(part, {chosen, diceParts}, step, frame))
       } catch (error) {
         errors.push(failure(error))
         step.parts.push({kind: 'prose', text: printText([part])})
@@ -507,7 +788,8 @@ class Roller {
 
   private part(
     part: TextPart,
-    chosen: boolean,
+    /** Whether it is the percent text that came up; which dice these are. */
+    {chosen, diceParts}: {chosen: boolean; diceParts: number},
     step: TextStep,
     frame: Frame,
   ): Part {
@@ -515,7 +797,13 @@ class Roller {
       case 'literal':
         return {kind: 'prose', text: part.text}
       case 'dice':
-        return {kind: 'dice', ...this.dice(part.formula)}
+        return {
+          kind: 'dice',
+          ...this.dice(
+            part.formula,
+            `${step.address} > dice${diceParts > 1 ? ` ${diceParts}` : ''}`,
+          ),
+        }
       case 'value': {
         const value = this.read(part.name, frame)
         const scale = frame.scope.scales.get(part.name)
@@ -530,7 +818,7 @@ class Roller {
         return {kind: 'percent', text: part.text, chance: part.chance, chosen}
       case 'slot': {
         const {texts, runs} = this.fillSlot(part.name, step, frame)
-        const text = texts[(part.index ?? 1) - 1]
+        const text = this.question ? '' : texts[(part.index ?? 1) - 1]
         if (text === undefined)
           throw new RollError(
             `The slot ${part.name} has no result ${part.index ?? 1}.`,

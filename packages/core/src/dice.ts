@@ -123,6 +123,25 @@ export const rollDice = (written: string, die: Die): RolledDice => {
   return {formula: written, groups, total}
 }
 
+/** Every face that fell, in order, from which the dice can be rolled again. */
+export const facesOf = ({groups}: RolledDice): number[] =>
+  groups.flatMap(({rolls}) => rolls.map(({value}) => value))
+
+/** The dice as they fell before, unless the formula no longer suits them. */
+export const rollAgain = (
+  written: string,
+  faces: number[],
+): RolledDice | undefined => {
+  let at = 0
+  let fits = true
+  const dice = rollDice(written, (sides) => {
+    const face = faces[at++]
+    if (!(face >= 1 && face <= sides)) fits = false
+    return face
+  })
+  return fits && at === faces.length ? dice : undefined
+}
+
 /** Every total the dice can give. */
 export const possibleTotals = (written: string): Set<number> => {
   const formula = parseDice(written)

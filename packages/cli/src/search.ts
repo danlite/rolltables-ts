@@ -1,11 +1,22 @@
 import {input as inputPrompt, search, select} from '@inquirer/prompts'
-import type {InputInfo, Library, Values} from '@rolltables/core'
+import {
+  type InputInfo,
+  type Library,
+  type Outcome,
+  outlineLines,
+  type Question,
+  type Range,
+  type Values,
+} from '@rolltables/core'
 import chalk from 'chalk'
 import fuzzysort from 'fuzzysort'
 import {emitKeypressEvents} from 'node:readline'
 import {count, showResult} from './show.ts'
 
-type Next = 'again' | 'search'
+/** What to do next; anything but these two is the address of a step to open. */
+type Next = 'again' | 'search' | {open: string}
+
+const OPTIONS = {stopAtChoices: true}
 
 /** Asks something, giving undefined if the person presses Escape or Ctrl-C. */
 const ask = async <T>(
@@ -65,6 +76,62 @@ const askInputs = async (known: InputInfo[]): Promise<Values | undefined> => {
   return values
 }
 
+const askRow = ({prompt, rows}: Question): Promise<Range | null | undefined> =>
+  ask((context) =>
+    select<Range | null>(
+      {
+        message: prompt ?? 'Which row?',
+        choices: [
+          {name: 'Just roll it', value: null},
+          ...rows.map(({range, text}) => ({
+            name: text || `${range.from}-${range.to}`,
+            value: range,
+          })),
+        ],
+      },
+      context,
+    ),
+  )
+
+/** Asks for each choice the roll stops at, until it is done. */
+const answerQuestions = async (
+  library: Library,
+  outcome: Outcome,
+): Promise<Outcome | undefined> => {
+  while (outcome.question) {
+    const {saved, question} = outcome
+    const {at} = question
+    const row = await askRow(question)
+    if (row === undefined) return undefined
+    outcome = library.edit(
+      saved,
+      row ? {do: 'pick', at, row} : {do: 'reroll', at},
+      OPTIONS,
+    )
+  }
+  return outcome
+}
+
+const askNext = ({result}: Outcome): Promise<Next | undefined> => {
+  const waiting = outlineLines(result).filter(({kind}) => kind === 'unopened')
+  return ask((context) =>
+    select<Next>(
+      {
+        message: 'Next:',
+        choices: [
+          {name: 'Roll it again', value: 'again'},
+          {name: 'Search again', value: 'search'},
+          ...waiting.map(({title, address}) => ({
+            name: `Open ${title ?? 'a roll'}`,
+            value: {open: address},
+          })),
+        ],
+      },
+      context,
+    ),
+  )
+}
+
 /** Searches for tables and rolls them until the person leaves. */
 export const searchAndRoll = async (library: Library): Promise<void> => {
   emitKeypressEvents(process.stdin)
@@ -103,20 +170,21 @@ export const searchAndRoll = async (library: Library): Promise<void> => {
     // Rolling again keeps the inputs.
     inputs ??= await askInputs(library.describe(path).inputs)
     if (inputs === undefined) return
-    console.log(`\n${showResult(library.run(path, inputs).result)}\n`)
 
-    const next = await ask((context) =>
-      select<Next>(
-        {
-          message: 'Next:',
-          choices: [
-            {name: 'Roll it again', value: 'again'},
-            {name: 'Search again', value: 'search'},
-          ],
-        },
-        context,
-      ),
-    )
+    let rolled: Outcome | undefined = library.run(path, inputs, OPTIONS)
+    let next: Next | undefined
+    do {
+      if (typeof next === 'object')
+        rolled = library.edit(
+          rolled.saved,
+          {do: 'open', at: next.open},
+          OPTIONS,
+        )
+      rolled = await answerQuestions(library, rolled)
+      if (rolled === undefined) return
+      console.log(`\n${showResult(rolled.result)}\n`)
+      next = await askNext(rolled)
+    } while (typeof next === 'object')
     if (next === undefined) return
     if (next === 'search') path = inputs = undefined
   }
