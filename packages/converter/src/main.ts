@@ -1,9 +1,17 @@
 /**
  * `npm run convert`: writes v3 versions of the v2 tables beside them, along
- * with a report. It can be run again and again; it never touches the v2 tables.
+ * with a report, and copies the folders' READMEs across. It can be run again
+ * and again; it never touches the v2 tables.
  */
-import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs'
-import {dirname, join} from 'node:path'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import {dirname, join, relative} from 'node:path'
 import {readTableFiles, TABLES} from '@rolltables/cli/files'
 import {load} from '@rolltables/core'
 import {convert, type Note} from './convert.ts'
@@ -37,6 +45,18 @@ for (const [path, text] of written) {
   const file = join(OUTPUT, path)
   mkdirSync(dirname(file), {recursive: true})
   writeFileSync(file, text)
+}
+
+// The READMEs that name each folder's book or chapter are kept with the v2
+// tables, and go wherever a table went.
+for (const entry of readdirSync(TABLES, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!entry.isFile() || entry.name !== 'README.md') continue
+  const to = join(OUTPUT, relative(TABLES, entry.parentPath), entry.name)
+  if (existsSync(dirname(to)))
+    copyFileSync(join(entry.parentPath, entry.name), to)
 }
 
 const list = (notes: Note[]): string =>

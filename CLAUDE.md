@@ -7,7 +7,7 @@ npm workspaces: run `npm install` at the repo root, and `npm run check` there fo
 - `packages/core`: the v3 engine. No Node or browser APIs; its tests go through `index.ts` only.
 - `packages/cli`: v3 in the terminal. From the repo root: `npm run roll` searches, `npm run roll -- <table>` rolls once (`--climate=Hot` sets an input), `npm run check:files` lists problems in the tables, and `npm run check:tables` also rolls every row of the real tables. `-- --root=<folder>` points any of them elsewhere, such as `../rolltables-private/tables-v3`.
 - `packages/browser`: v3 in the browser, for finding and rolling any table. From the repo root: `npm run browse` opens it at http://localhost:5210. It reads `../rolltables-private/tables-v3` until the switch, and shows edits to the tables at once. It is never built into files, since those would hold private book text. `src/components/ui` comes from shadcn (Base UI).
-- `packages/converter`: `npm run convert` writes v3 versions of the v2 tables to `../rolltables-private/tables-v3`, with a report in `v3-conversion/`; `npm run compare` rolls both and lists where they differ. Until the switch, `npm run check:tables` does both and checks the result. Deleted with v2.
+- `packages/converter`: `npm run convert` writes v3 versions of the v2 tables to `../rolltables-private/tables-v3`, with a report in `v3-conversion/`, and copies each folder's `README.md` (which names its book or chapter, and is edited in `tables`) across; `npm run compare` rolls both and lists where they differ. Until the switch, `npm run check:tables` does both and checks the result. Deleted with v2.
 
 There is no build step; packages import each other's TypeScript.
 Table content lives in the sibling repo `../rolltables-private/tables`.
