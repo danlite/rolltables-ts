@@ -10,10 +10,10 @@ A library and CLI for defining random tables (D&D-style) in YAML and rolling on 
 Either a table or a bundle — anything that can be looked up by identifier and rolled.
 
 **Table**:
-A named list of rows selected among by rolling dice, plus an optional body run on every roll.
+A named list of rows selected among by rolling dice, plus an optional body run on every roll. The dice are rolled first, then the table's body runs, then the row's; both bodies share one context, so a row can read what its table's body wrote.
 
 **Row**:
-One entry in a table, owning a range of roll totals and a body.
+One entry in a table, owning a range of roll totals and a body. A total past either end of the table picks the first or last row; a total that falls in a gap between rows is an error.
 
 **Bundle**:
 A named body — commands run in sequence as one unit.
@@ -37,15 +37,22 @@ A command that emits prose, with placeholders evaluated when it runs.
 _Avoid_: message, arbitrary, extra results, basic result, generic result
 
 **Generate** (command):
-A command that rolls a target rollable — by path or inline — with options for how to roll it and which of its values to export upward.
+A command that rolls a target rollable — by path or inline — with options for how to roll it and which of its values to export upward. A roll count of zero rolls nothing; a negative one is an error.
 _Avoid_: reference, ref, meta, roll (as a noun)
+
+**Total** (generate option):
+A fixed number that picks the target table's row in place of dice; a modifier still applies to it. It cannot be combined with the options that only make sense for dice: dice, ignore, unique and roll count.
+
+**Ignore / unique** (generate options):
+What a generate refuses to roll. _Ignore_ skips the totals it lists; _unique_ skips every total of a row the same generate has already hit. Leaving nothing to roll is an error.
+_Avoid_: reroll (reserved for editing an entry)
 
 **Store** (command):
 A command that writes a named value into context, silently: it sets, adds to, or subtracts from the value under a key. What it writes may be a constant, a value read from context, or a dice roll (recorded like any dice). Adding to or subtracting from an absent key is an error.
 _Avoid_: set, save
 
 **Export**:
-The values a generate command names to bring up from the target run into its own context. Only values the target run itself wrote are eligible — its stores, its own exports, and its roll — never values that came down in the copy; a name the run never wrote is skipped, and the missing value is only an error where something later reads it.
+The values a generate command names to bring up from the target run into its own context. Only values the target run itself wrote are eligible — its stores, its own exports, and its roll — never values that came down in the copy; a name the run never wrote is skipped, and the missing value is only an error where something later reads it. A generate that sets a roll count cannot export.
 _Avoid_: return, output
 
 ### Values
@@ -54,7 +61,11 @@ _Avoid_: return, output
 A `[[...]]` token in text that is evaluated when the text runs — a dice expression or a named value read from context.
 
 **Context**:
-The bag of named numeric values available while a body runs; written by store commands and exports, read by placeholders and generate options. A generate hands its target a copy of the caller's context, snapshotted when the command runs; the target's writes stay local and reach the caller only through export.
+The bag of named values available while a body runs, always numbers: a scale such as climate or gravity is stored as a number per level. Reading a name that is not there is an error. It is written by store commands and exports, read by placeholders, by store commands, and by the generate options that take a number: roll count, total, modifier, dimension and ignore. A generate hands its target a copy of the caller's context, snapshotted when the command runs; the target's writes stay local and reach the caller only through export.
+
+**`$roll`**:
+The total that picked a table's row, after any modifier and even when it is past the table's ends. It belongs to that one table run: the table's own bodies can read it and a generate can export it under a name, but it is not part of the context, so it is never copied down to a target. A bundle has none. Names starting with `$` are reserved; store cannot write them.
+_Avoid_: previous roll, `$previousRoll`
 
 ### Results and kept output
 
