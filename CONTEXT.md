@@ -148,6 +148,10 @@ _Avoid_: client, frontend, app
 Every rollable the core loaded from the files a host gave it, together with a list of the problems found. A broken table is unavailable but does not stop the rest from loading; a generate that targets one is an error at that step. A library never changes: when tables are edited, the host loads a new one and replays. A host can look up any rollable in it without rolling.
 _Avoid_: registry, collection, table root
 
+**Starting point**:
+A rollable worth beginning from, because rolling it rolls many others. A host works it out from what rolls what and lets a person correct it; it is not written in the table files.
+_Avoid_: generator, entry point (an entry is a kept roll), root
+
 **Outline**:
 A result tree written as plain indented text, provided by the core; a host adds any styling.
 _Avoid_: rendering, output
