@@ -6,13 +6,14 @@ import type {
   Unavailable,
   Values,
 } from '@rolltables/core'
-import {DicesIcon} from 'lucide-react'
+import {DicesIcon, StarIcon} from 'lucide-react'
 import {useState} from 'react'
 import {Button} from './components/ui/button.tsx'
 import {InputField} from './input-field.tsx'
 import {PathLinks} from './path-links.tsx'
 import type {Readme} from './readmes.ts'
 import {ResultView} from './result-view.tsx'
+import {corrected, isStartingPoint, useCorrections} from './starting-points.ts'
 import {hrefOf} from './tree.ts'
 
 type Props = {
@@ -22,17 +23,17 @@ type Props = {
   folder?: Readme
 }
 
-const canRoll = (library: Library, path: string): boolean =>
-  library.list().some((one) => one.path === path)
-
 export const TablePage = ({library, path, folder}: Props) => {
   const [inputs, setInputs] = useState<Record<string, number | undefined>>({})
   const [rolled, setRolled] = useState<{
     library: Library
     outcome: Outcome | Unavailable
   }>()
+  const [corrections, setCorrections] = useCorrections()
 
-  if (!canRoll(library, path)) return <p>There is nothing to roll at {path}.</p>
+  const listed = library.list().find((one) => one.path === path)
+  if (!listed) return <p>There is nothing to roll at {path}.</p>
+  const starting = isStartingPoint(listed, corrections)
 
   const show = (outcome: Outcome | Unavailable) => setRolled({library, outcome})
   const {title, instructions, inputs: known} = library.describe(path)
@@ -61,9 +62,28 @@ export const TablePage = ({library, path, folder}: Props) => {
   return (
     <article className="max-w-3xl space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">
-          {title ?? path.split('/').at(-1)}
-        </h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="text-2xl font-semibold">
+            {title ?? path.split('/').at(-1)}
+          </h1>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={starting}
+            title={
+              listed.reaches
+                ? `Rolls ${listed.reaches} ${listed.reaches === 1 ? 'table' : 'tables'} beneath it`
+                : 'Rolls no other tables'
+            }
+            onClick={() =>
+              setCorrections(corrected(corrections, listed, !starting))
+            }
+          >
+            <StarIcon className={starting ? 'fill-current' : undefined} />
+            Starting point
+          </Button>
+        </div>
         <PathLinks path={path} />
         {folder && (
           <p className="text-sm">

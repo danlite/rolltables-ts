@@ -1,11 +1,23 @@
 import type {Library} from '@rolltables/core'
 import fuzzysort from 'fuzzysort'
 import {useMemo, useState} from 'react'
+import {Button} from './components/ui/button.tsx'
 import {Input} from './components/ui/input.tsx'
 import {cn} from './lib/utils.ts'
 import {TableTree} from './table-tree.tsx'
 import type {Readmes} from './readmes.ts'
-import {foldersAbove, hrefOf, type TreeNode} from './tree.ts'
+import {
+  isStartingPoint,
+  useCorrections,
+  useOnlyStartingPoints,
+} from './starting-points.ts'
+import {
+  buildTree,
+  foldersAbove,
+  foldersIn,
+  hrefOf,
+  type TreeNode,
+} from './tree.ts'
 
 const LIMIT = 100
 
@@ -17,22 +29,35 @@ type Props = {
   path: string
 }
 
-/** Every table by folder, or the tables and books that match what is typed. */
+/**
+ * Every table by folder, or the tables and books that match what is typed. Both
+ * can be kept to the starting points alone.
+ */
 export const Search = ({library, tree, readmes, path: current}: Props) => {
   const [text, setText] = useState('')
+  const [only, setOnly] = useOnlyStartingPoints()
+  const [corrections] = useCorrections()
   const tables = useMemo(
-    () => library.list().map((one) => ({...one, title: one.title ?? ''})),
-    [library],
+    () =>
+      library
+        .list()
+        .filter((one) => !only || isStartingPoint(one, corrections))
+        .map((one) => ({...one, title: one.title ?? ''})),
+    [library, only, corrections],
   )
   // A folder is found by the book or chapter that its README names.
   const findable = useMemo(
     () => [
       ...tables,
-      ...[...readmes]
+      ...(only ? [] : [...readmes])
         .filter(([path]) => path !== '/')
         .map(([path, {title}]) => ({path, title})),
     ],
-    [tables, readmes],
+    [tables, readmes, only],
+  )
+  const starting = useMemo(
+    () => (only ? buildTree(tables) : undefined),
+    [tables, only],
   )
 
   // Coming to a table or folder opens the way to it, and what is inside it.
@@ -44,10 +69,15 @@ export const Search = ({library, tree, readmes, path: current}: Props) => {
       new Set([...open, ...foldersAbove(current), current.replace(/\/$/, '')]),
     )
   }
+  // The starting points are few, so their folders are open until closed.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const [folders, setFolders] = starting
+    ? [new Set(foldersIn(starting).filter((path) => !closed.has(path))), null]
+    : [open, setOpen]
   const toggle = (path: string) => {
-    const next = new Set(open)
+    const next = new Set(setFolders ? open : closed)
     if (!next.delete(path)) next.add(path)
-    setOpen(next)
+    ;(setFolders ?? setClosed)(next)
   }
 
   const query = text.trim()
@@ -63,7 +93,7 @@ export const Search = ({library, tree, readmes, path: current}: Props) => {
   return (
     <nav className="flex min-h-0 flex-col border-r" aria-label="Tables">
       <form
-        className="p-3"
+        className="space-y-2 p-3"
         onSubmit={(event) => {
           event.preventDefault()
           if (query && found[0]) location.hash = hrefOf(found[0].path)
@@ -73,10 +103,36 @@ export const Search = ({library, tree, readmes, path: current}: Props) => {
           type="search"
           autoFocus
           aria-label="Search tables"
-          placeholder={`Search ${tables.length} tables`}
+          placeholder={`Search ${tables.length} ${only ? 'starting points' : 'tables'}`}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
+        <div
+          role="group"
+          aria-label="Which tables to list"
+          className="flex gap-1"
+        >
+          {[
+            {label: 'All tables', value: false},
+            {label: 'Starting points', value: true},
+          ].map(({label, value}) => (
+            <Button
+              key={label}
+              type="button"
+              size="xs"
+              variant={only === value ? 'secondary' : 'ghost'}
+              aria-pressed={only === value}
+              title={
+                value
+                  ? 'The tables that roll many others beneath them'
+                  : undefined
+              }
+              onClick={() => setOnly(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </form>
       <div className="isolate min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {query ? (
@@ -113,10 +169,10 @@ export const Search = ({library, tree, readmes, path: current}: Props) => {
           </ul>
         ) : (
           <TableTree
-            nodes={tree}
+            nodes={starting ?? tree}
             readmes={readmes}
             current={current}
-            open={open}
+            open={folders}
             onToggle={toggle}
           />
         )}

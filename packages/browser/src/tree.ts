@@ -1,4 +1,9 @@
-export type Listed = {path: string; title?: string}
+export type Listed = {
+  path: string
+  title?: string
+  /** How many other tables are beneath it, at any depth. */
+  reaches?: number
+}
 
 /** A folder, a table, or both: `inn.yml` beside a folder `inn`. */
 export type TreeNode = {
@@ -27,6 +32,12 @@ export const nodeAt = (
   const node = nodes.find((one) => `${path}/`.startsWith(`${one.path}/`))
   return !node || node.path === path ? node : nodeAt(node.children, path)
 }
+
+/** The paths of every folder, at any depth. */
+export const foldersIn = (nodes: TreeNode[]): string[] =>
+  nodes.flatMap(({path, children}) =>
+    children.length ? [path, ...foldersIn(children)] : [],
+  )
 
 /** Arranges tables by the folders in their paths, in order of name. */
 export const buildTree = (tables: Listed[]): TreeNode[] => {

@@ -1,4 +1,4 @@
-import {ChevronRightIcon} from 'lucide-react'
+import {ChevronRightIcon, WorkflowIcon} from 'lucide-react'
 import {useEffect, useRef} from 'react'
 import {flushSync} from 'react-dom'
 import {cn} from './lib/utils.ts'
@@ -73,6 +73,15 @@ const Branch = ({
     />
   )
   const inside = <span className="text-xs text-muted-foreground"> {count}</span>
+  const reaches = table?.reaches ? (
+    <span
+      className="float-right flex items-center gap-0.5 pl-2 text-xs leading-5 text-muted-foreground"
+      title={`Rolls ${table.reaches} ${table.reaches === 1 ? 'table' : 'tables'} beneath it`}
+    >
+      <WorkflowIcon className="size-3" aria-hidden />
+      {table.reaches}
+    </span>
+  ) : null
   return (
     <li className="text-sm">
       <div
@@ -104,6 +113,7 @@ const Branch = ({
               aria-current={isCurrent ? 'page' : undefined}
               className={cn(ROW, isCurrent && 'bg-muted')}
             >
+              {reaches}
               <span className={cn('block', isFolder && 'truncate')}>
                 {name}
                 {isFolder && inside}
