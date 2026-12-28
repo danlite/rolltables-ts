@@ -28,7 +28,8 @@ const main = async (argv: string[]): Promise<number> => {
     )
     return found ? 1 : 0
   }
-  if (args.table !== undefined) return rollOnce(library, args.table)
+  if (args.table !== undefined)
+    return rollOnce(library, args.table, args.inputs)
   await searchAndRoll(library)
   return 0
 }

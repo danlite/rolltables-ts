@@ -1,5 +1,5 @@
-import {search, select} from '@inquirer/prompts'
-import type {Library} from '@rolltables/core'
+import {input as inputPrompt, search, select} from '@inquirer/prompts'
+import type {InputInfo, Library, Values} from '@rolltables/core'
 import chalk from 'chalk'
 import fuzzysort from 'fuzzysort'
 import {emitKeypressEvents} from 'node:readline'
@@ -30,6 +30,41 @@ const ask = async <T>(
   }
 }
 
+const NOT_SET = null
+
+/** Asks for each input, leaving out those the table can fill itself. */
+const askInputs = async (known: InputInfo[]): Promise<Values | undefined> => {
+  const values: Values = {}
+  for (const {name, scale, fallback} of known) {
+    const leave = fallback === undefined ? 'Leave it unset' : 'Just roll it'
+    const value = await ask(async (context) => {
+      if (scale)
+        return select<number | null>(
+          {
+            message: `${name}:`,
+            choices: [
+              {name: leave, value: NOT_SET},
+              ...scale.map((one, index) => ({name: one, value: index + 1})),
+            ],
+          },
+          context,
+        )
+      const text = await inputPrompt(
+        {
+          message: `${name}, or nothing to ${leave.toLowerCase()}:`,
+          validate: (written) =>
+            /^\s*(-?\d+)?\s*$/.test(written) || 'This is a whole number.',
+        },
+        context,
+      )
+      return text.trim() === '' ? NOT_SET : Number(text)
+    })
+    if (value === undefined) return undefined
+    if (value !== NOT_SET) values[name] = value
+  }
+  return values
+}
+
 /** Searches for tables and rolls them until the person leaves. */
 export const searchAndRoll = async (library: Library): Promise<void> => {
   emitKeypressEvents(process.stdin)
@@ -47,6 +82,7 @@ export const searchAndRoll = async (library: Library): Promise<void> => {
     )
 
   let path: string | undefined
+  let inputs: Values | undefined
   for (;;) {
     path ??= await ask((context) =>
       search(
@@ -64,7 +100,10 @@ export const searchAndRoll = async (library: Library): Promise<void> => {
       ),
     )
     if (path === undefined) return
-    console.log(`\n${showResult(library.run(path).result)}\n`)
+    // Rolling again keeps the inputs.
+    inputs ??= await askInputs(library.describe(path).inputs)
+    if (inputs === undefined) return
+    console.log(`\n${showResult(library.run(path, inputs).result)}\n`)
 
     const next = await ask((context) =>
       select<Next>(
@@ -79,6 +118,6 @@ export const searchAndRoll = async (library: Library): Promise<void> => {
       ),
     )
     if (next === undefined) return
-    if (next === 'search') path = undefined
+    if (next === 'search') path = inputs = undefined
   }
 }
