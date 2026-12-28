@@ -23,7 +23,7 @@ What makes one table hold several side by side, each with its own ranges over th
 _Avoid_: dimension, multi-dimensional table
 
 **Choice hint**:
-A mark on a table saying a person should be offered the choice of row; where nobody chooses, it is rolled. Any row can be picked without the hint.
+A mark on a table saying a person should be offered the choice of row; where nobody chooses, it is rolled. A host decides for each roll whether to stop at these or roll straight through. Any row can be picked without the hint.
 _Avoid_: selectable table
 
 **Instructions**:
@@ -133,3 +133,25 @@ _Avoid_: record, sheet, artifact, document, thing, world/community (those are ki
 **Rolled / picked / typed / pinned** (node states):
 How a node's outcome came to be: _rolled_ by dice; _picked_ — a human chose the row (its body still runs); _typed_ — a human replaced its text (row and body unchanged); _pinned_ — kept as-is when an ancestor is rerolled: it holds the row and the rows beneath it, even where the values that chose them have since changed, while text that shows a value still updates. Picking or typing pins the node. A pin whose address no longer exists after a reroll is removed.
 _Avoid_: locked, frozen, overridden, forced
+
+### Core and host
+
+**Core**:
+The rolling engine: it parses tables, rolls, replays and applies edits. It never reads files, waits for a person or prints.
+_Avoid_: engine, library (see below)
+
+**Host**:
+An application that uses the core, such as the CLI or the web UI. It reads the table files, asks people questions, shows results and keeps entries.
+_Avoid_: client, frontend, app
+
+**Library**:
+Every rollable the core loaded from the files a host gave it, together with a list of the problems found. A broken table is unavailable but does not stop the rest from loading; a generate that targets one is an error at that step. A library never changes: when tables are edited, the host loads a new one and replays. A host can look up any rollable in it without rolling.
+_Avoid_: registry, collection, table root
+
+**Outline**:
+A result tree written as plain indented text, provided by the core; a host adds any styling.
+_Avoid_: rendering, output
+
+**Question**:
+What the core hands back, with everything rolled so far, when it stops at a choice hint. There is only ever one, because later steps may depend on the answer. The host answers with a pick or by having the step rolled, either of which is recorded, and runs again; replay keeps the rest. A result with a question still open can be kept as an entry.
+_Avoid_: prompt, callback
