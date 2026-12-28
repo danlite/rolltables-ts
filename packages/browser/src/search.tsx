@@ -78,7 +78,7 @@ export const Search = ({library, tree, readmes, path: current}: Props) => {
           onChange={(event) => setText(event.target.value)}
         />
       </form>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="isolate min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {query ? (
           <ul>
             {found.slice(0, LIMIT).map(({path, title}) => (

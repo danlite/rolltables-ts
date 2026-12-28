@@ -1,5 +1,6 @@
 import {ChevronRightIcon} from 'lucide-react'
 import {useEffect, useRef} from 'react'
+import {flushSync} from 'react-dom'
 import {cn} from './lib/utils.ts'
 import type {Readmes} from './readmes.ts'
 import {hrefOf, type TreeNode} from './tree.ts'
@@ -11,11 +12,16 @@ type Props = {
   current: string
   open: ReadonlySet<string>
   onToggle: (path: string) => void
+  /** How many folders these are inside. */
+  depth?: number
+  /** The height of the rows pinned above these, in rem. */
+  above?: number
 }
 
 /**
  * The tables in their folders. A folder that is itself a table is a link to it,
- * and one with a README is a link to that.
+ * and one with a README is a link to that. The folders that lead to what is in
+ * view stay pinned above it.
  */
 export const TableTree = ({nodes, ...rest}: Props) => (
   <ul>
@@ -25,6 +31,11 @@ export const TableTree = ({nodes, ...rest}: Props) => (
   </ul>
 )
 
+// In rem. A folder's row never wraps, so that what is pinned below it can tell
+// how far down to stop.
+const NAME_HEIGHT = 1.75
+const TITLE_HEIGHT = 1
+
 const ROW = 'min-w-0 flex-1 rounded-md px-1.5 py-1 text-left hover:bg-muted'
 
 const Branch = ({
@@ -33,17 +44,28 @@ const Branch = ({
   current,
   open,
   onToggle,
+  depth = 0,
+  above = 0,
 }: Omit<Props, 'nodes'> & {node: TreeNode}) => {
   const {name, path, table, children, count} = node
   const isFolder = children.length > 0
   const isOpen = open.has(path)
   const isCurrent = path === current || `${path}/` === current
   const readme = readmes.get(`${path}/`)
-  const title = table ? table.title : readme?.title
-  const link = useRef<HTMLAnchorElement>(null)
+  const fullTitle = table ? table.title : readme?.title
+  const title =
+    fullTitle && !isSameName(fullTitle, name) ? fullTitle : undefined
+  const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (isCurrent) link.current?.scrollIntoView({block: 'nearest'})
+    if (isCurrent) row.current?.scrollIntoView({block: 'nearest'})
   }, [isCurrent])
+
+  const toggle = () => {
+    flushSync(() => onToggle(path))
+    // Closing a pinned folder would otherwise leave it out of view, above.
+    row.current?.scrollIntoView({block: 'nearest'})
+  }
+  const isPinned = isFolder && isOpen
 
   const chevron = (
     <ChevronRightIcon
@@ -53,51 +75,68 @@ const Branch = ({
   const inside = <span className="text-xs text-muted-foreground"> {count}</span>
   return (
     <li className="text-sm">
-      {table || readme ? (
-        <div className="flex items-start">
-          {isFolder ? (
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-label={`Tables in ${name}`}
-              className="rounded-md px-0.5 py-1.5 hover:bg-muted"
-              onClick={() => onToggle(path)}
-            >
-              {chevron}
-            </button>
-          ) : (
-            <span className="w-5 shrink-0" />
-          )}
-          <a
-            ref={link}
-            href={hrefOf(table ? path : `${path}/`)}
-            aria-current={isCurrent ? 'page' : undefined}
-            className={cn(ROW, isCurrent && 'bg-muted')}
-          >
-            {name}
-            {isFolder && inside}
-            {title && !isSameName(title, name) && (
-              <span className="block text-xs text-muted-foreground">
-                {title}
-              </span>
+      <div
+        ref={row}
+        className={cn('flex items-start', isPinned && 'sticky bg-background')}
+        style={{
+          scrollMarginTop: `${above}rem`,
+          // One pushed up by the end of its folder goes behind those above.
+          ...(isPinned && {top: `${above}rem`, zIndex: 100 - depth}),
+        }}
+      >
+        {table || readme ? (
+          <>
+            {isFolder ? (
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={`Tables in ${name}`}
+                className="rounded-md px-0.5 py-1.5 hover:bg-muted"
+                onClick={toggle}
+              >
+                {chevron}
+              </button>
+            ) : (
+              <span className="w-5 shrink-0" />
             )}
-          </a>
-        </div>
-      ) : (
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          className="flex w-full items-start rounded-md text-left hover:bg-muted"
-          onClick={() => onToggle(path)}
-        >
-          <span className="px-0.5 py-1.5">{chevron}</span>
-          <span className="min-w-0 flex-1 px-1.5 py-1">
-            {name}
-            {inside}
-          </span>
-        </button>
-      )}
-      {isFolder && isOpen && (
+            <a
+              href={hrefOf(table ? path : `${path}/`)}
+              aria-current={isCurrent ? 'page' : undefined}
+              className={cn(ROW, isCurrent && 'bg-muted')}
+            >
+              <span className={cn('block', isFolder && 'truncate')}>
+                {name}
+                {isFolder && inside}
+              </span>
+              {title && (
+                <span
+                  className={cn(
+                    'block text-xs text-muted-foreground',
+                    isFolder && 'truncate',
+                  )}
+                  title={isFolder ? title : undefined}
+                >
+                  {title}
+                </span>
+              )}
+            </a>
+          </>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            className="flex w-full items-start rounded-md text-left hover:bg-muted"
+            onClick={toggle}
+          >
+            <span className="px-0.5 py-1.5">{chevron}</span>
+            <span className="min-w-0 flex-1 truncate px-1.5 py-1">
+              {name}
+              {inside}
+            </span>
+          </button>
+        )}
+      </div>
+      {isPinned && (
         <div className="ml-2.5 border-l pl-1.5">
           <TableTree
             nodes={children}
@@ -105,6 +144,8 @@ const Branch = ({
             current={current}
             open={open}
             onToggle={onToggle}
+            depth={depth + 1}
+            above={above + NAME_HEIGHT + (title ? TITLE_HEIGHT : 0)}
           />
         </div>
       )}
