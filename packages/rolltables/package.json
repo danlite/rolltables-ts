@@ -29,6 +29,7 @@
     "test": "jest",
     "cli": "tsx ./src/cli.ts",
     "roll": "tsx ./src/roll-once.ts",
+    "table-language": "tsx ./src/table-language/cli.ts",
     "debug": "tsx ./src/debug.ts"
   },
   "files": [
