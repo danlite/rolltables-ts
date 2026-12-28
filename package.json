@@ -16,9 +16,7 @@
     "browse": "npm run dev --workspace @rolltables/browser",
     "roll": "tsx packages/cli/src/main.ts roll",
     "check:files": "tsx packages/cli/src/main.ts check",
-    "check:tables": "npm run convert && npm run compare && tsx packages/cli/src/check-tables.ts --root=../rolltables-private/tables-v3",
-    "convert": "tsx packages/converter/src/main.ts",
-    "compare": "tsx packages/converter/src/compare.ts"
+    "check:tables": "tsx packages/cli/src/check-tables.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

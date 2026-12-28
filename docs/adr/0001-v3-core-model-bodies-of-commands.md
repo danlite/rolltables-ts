@@ -5,11 +5,11 @@ date: 2026-08-16
 
 # v3 core model: bodies of commands
 
-v2 lets a row hold references and a bundle hold references, with two separate executors; values set inside a nested roll never flow back up (see `TODO.md`), and `[[@key:NdN]]` both stores and prints. For v3 (a clean break, with a v2→v3 converter) the model is: a **Table** is dice + rows + an optional table body; a **Row** is a range + a body; a **Bundle** is a named body; a **body** is one engine concept — an ordered list of **commands** — run sequentially by one executor. Exactly three command kinds: **text**, **generate**, **store**. A generate targets any rollable, by path or inline (table *or* bundle, identified by position), and carries the **export** declaration — the caller names which of the values the target run wrote (its stores, its own exports, its `$roll`) come up into its own context.
+v2 lets a row hold references and a bundle hold references, with two separate executors; values set inside a nested roll never flow back up (see `TODO.md` at the `v2` tag), and `[[@key:NdN]]` both stores and prints. For v3 (a clean break, with a v2→v3 converter) the model is: a **Table** is dice + rows + an optional table body; a **Row** is a range + a body; a **Bundle** is a named body; a **body** is one engine concept — an ordered list of **commands** — run sequentially by one executor. Exactly three command kinds: **text**, **generate**, **store**. A generate targets any rollable, by path or inline (table *or* bundle, identified by position), and carries the **export** declaration — the caller names which of the values the target run wrote (its stores, its own exports, its `$roll`) come up into its own context.
 
 ## Considered options
 
-- **(A) Command lists** — as sketched in `packages/rolltables/src/next.ts`. Chosen.
+- **(A) Command lists** — as sketched in `packages/rolltables/src/next.ts` (at the `v2` tag). Chosen.
 - **(B) v2 references + an `export` option** — same value flow but keeps store-and-print placeholders and the two executors; (A) with fewer commands.
 - **(C) Generator language** (Perchance / Rant style: everything yields an object, full expression layer) — more general than the content needs; loses table-ness that ~90% of content relies on.
 

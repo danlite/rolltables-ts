@@ -413,7 +413,7 @@ class Reader {
   }
 
   /**
-   * On a d100, books and v2 tables write 01-05, which keeps rows aligned. A
+   * On a d100, books write 01-05, which keeps rows aligned. A
    * lone 0 stays as it is, since 00 is 100.
    */
   private checkPadding(rows: Row[]): void {

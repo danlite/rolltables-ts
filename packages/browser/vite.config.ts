@@ -1,14 +1,8 @@
 import {resolve} from 'node:path'
-import {readReadmes, readTableFiles} from '@rolltables/cli/files'
+import {readReadmes, readTableFiles, TABLES} from '@rolltables/cli/files'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import {defineConfig, type Plugin} from 'vite'
-
-/** The converter's output, until v3 takes over the `tables` folder itself. */
-const TABLES = resolve(
-  import.meta.dirname,
-  '../../../rolltables-private/tables-v3',
-)
 
 const readSources = () => ({
   tables: readTableFiles(TABLES),
@@ -36,7 +30,7 @@ const tables = (): Plugin => {
       watcher.add(TABLES)
       watcher.on('all', (_, file) => {
         if (!resolve(file).startsWith(TABLES)) return
-        // The converter writes every file at once, after clearing the folder.
+        // Many files may change at once, such as when changing branches.
         clearTimeout(timer)
         timer = setTimeout(() => {
           const module = moduleGraph.getModuleById(id)
