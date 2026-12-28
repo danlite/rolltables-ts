@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
   }
 }

@@ -1,2 +1,8 @@
-// The v3 engine. Nothing here yet.
-export {}
+export {
+  type Description,
+  type InputInfo,
+  type Library,
+  load,
+} from './library.ts'
+export type {Range} from './model.ts'
+export type {Problem, SourceFile} from './tables.ts'

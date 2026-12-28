@@ -4,7 +4,7 @@ TypeScript library + CLI for defining random tables in YAML and rolling on them.
 npm workspaces: run `npm install` at the repo root, and `npm run check` there for type checking, linting and tests.
 
 - `packages/rolltables`: v2, the version that rolls today. From that folder: `npm run cli`, `npm run roll -- <table>`, `npm run debug`. Fixes only; it is deleted at the switch to v3.
-- `packages/core`: the v3 engine, empty so far. No Node or browser APIs.
+- `packages/core`: the v3 engine (`load` so far). No Node or browser APIs; its tests go through `index.ts` only.
 
 There is no build step; packages import each other's TypeScript.
 Table content lives in the sibling repo `../rolltables-private/tables`.

@@ -1,4 +1,6 @@
 {
+  // Tests run in Node, so they may use it, for example to read the docs.
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {"types": ["node"]},
   "include": ["src"]
 }

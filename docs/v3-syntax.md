@@ -1,6 +1,6 @@
 # v3 YAML syntax
 
-How v3 tables are written, settled in [v3 YAML syntax](https://linear.app/rpgbits/issue/DEV-89). No v3 engine reads this yet. Vocabulary is in `CONTEXT.md`. The examples are made up, not taken from any book.
+How v3 tables are written, settled in [v3 YAML syntax](https://linear.app/rpgbits/issue/DEV-89). `packages/core` reads it, and every example here is one of its tests. Vocabulary is in `CONTEXT.md`. The examples are made up, not taken from any book.
 
 ## Tables and rows
 
@@ -17,7 +17,7 @@ rows:
 
 - A row that only shows text is a string: `range|text`, or just the text when rows are numbered in order.
 - A row that does more is `row` (the same string) plus `do`, its commands in order.
-- A row may have a range and no text. Its text then goes in `do`, which is how text can show a value stored just before it (see Values).
+- A row may have a range and no text (`row: 5-8`). A blank row is `""`. Text for a row that has only a range goes in `do`, which is how text can show a value stored just before it (see Values).
 - YAML cuts plain text off at ` #` without an error, and rejects `: `. Quote text that contains either.
 - `instructions` is prose for a person: shown, never run.
 - `choose: Pick the weather` is the choice hint, with its prompt.
@@ -155,4 +155,15 @@ A caller passes a value with `with: {region: Forest}`. It needs nothing if its o
 
 ## Problems reported when a table loads
 
-Unknown keys, rows that are neither text nor a range, text cut off by ` #`, links that lead nowhere, `with` naming something its target doesn't declare, and `stores` rows that don't match the scale.
+Each comes with its file and line, and makes that table unavailable; the rest still load.
+
+- Unknown keys, and values that can't be read as what they should be.
+- Rows that are neither text nor a range, or that don't have a range for every column.
+- Text cut off by ` #`.
+- Options that contradict each other, or that can't apply to a bundle.
+- A slot in the text that the table doesn't have. In a table with no slots, single brackets are ordinary text.
+- Percent text adding up to more than 100%.
+- Links that lead nowhere, or to a scale.
+- `with` naming something its target doesn't declare.
+- `stores` rows that don't match the scale, and names that aren't in it.
+- A fallback for something that isn't an input.
