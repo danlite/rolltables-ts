@@ -374,6 +374,9 @@ class Reader {
         this.place(where, {ranges: alone, body: commands}),
         String(value.row),
       )
+    // A row without a range can still have all its text in `do`.
+    if (value.row === '' && commands.length)
+      return this.place(where, {body: commands})
     const text = this.string(value.row, join(where, 'row'))
     return text === undefined ? undefined : this.rowWith(text, commands, where)
   }
@@ -402,19 +405,22 @@ class Reader {
   }
 
   private ranged(row: Row, written: string): Row {
-    const single = written.split('/').find((cell) => /^\s*\d(?!\d)/.test(cell))
+    const single = written
+      .split('/')
+      .find((cell) => /^\s*[1-9](?!\d)/.test(cell))
     if (single) this.unpadded.set(row, single.trim())
     return row
   }
 
-  /** On a d100, books and v2 tables write 01-05, which keeps rows aligned. */
+  /**
+   * On a d100, books and v2 tables write 01-05, which keeps rows aligned. A
+   * lone 0 stays as it is, since 00 is 100.
+   */
   private checkPadding(rows: Row[]): void {
     for (const row of rows) {
       const written = this.unpadded.get(row)
       if (written === undefined) continue
-      const padded = written.replace(/\d+/g, (digits) =>
-        digits.padStart(2, '0'),
-      )
+      const padded = written.replace(/(?<!\d)[1-9](?!\d)/g, '0$&')
       this.problems.push({
         where: this.places.get(row) ?? '',
         message: `Write ${written} with two digits, as in ${padded}, like other d100 tables.`,

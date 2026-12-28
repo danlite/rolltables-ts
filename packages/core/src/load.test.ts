@@ -128,6 +128,7 @@ rows:
       files({
         range: 'dice: d3\nrows: [{row: 1, do: [Rain]}, {row: 2-3, do: [Sun]}]',
         blank: 'rows: [Rain, ""]',
+        unranged: 'rows: [Rain, {row: "", do: [Sun]}]',
       }),
     )
     expect(library.problems).toEqual([])
@@ -136,6 +137,7 @@ rows:
       {ranges: [{from: 2, to: 3}], text: 'Sun'},
     ])
     expect(library.describe('blank').rows?.[1].text).toBe('')
+    expect(library.describe('unranged').rows?.[1].text).toBe('Sun')
   })
 
   test('numbers rows that have no range', () => {

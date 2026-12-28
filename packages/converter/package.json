@@ -1,0 +1,17 @@
+{
+  "name": "@rolltables/converter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@rolltables/cli": "*",
+    "@rolltables/core": "*",
+    "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
+  }
+}

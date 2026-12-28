@@ -5,7 +5,8 @@ npm workspaces: run `npm install` at the repo root, and `npm run check` there fo
 
 - `packages/rolltables`: v2, the version that rolls today. From that folder: `npm run cli`, `npm run roll -- <table>`, `npm run debug`. Fixes only; it is deleted at the switch to v3.
 - `packages/core`: the v3 engine. No Node or browser APIs; its tests go through `index.ts` only.
-- `packages/cli`: v3 in the terminal. From the repo root: `npm run roll` searches, `npm run roll -- <table>` rolls once (`--climate=Hot` sets an input), `npm run check:files` lists problems in the tables, and `npm run check:tables` also rolls every row of the real tables. `-- --root=<folder>` points any of them elsewhere.
+- `packages/cli`: v3 in the terminal. From the repo root: `npm run roll` searches, `npm run roll -- <table>` rolls once (`--climate=Hot` sets an input), `npm run check:files` lists problems in the tables, and `npm run check:tables` also rolls every row of the real tables. `-- --root=<folder>` points any of them elsewhere, such as `../rolltables-private/tables-v3`.
+- `packages/converter`: `npm run convert` writes v3 versions of the v2 tables to `../rolltables-private/tables-v3`, with a report in `v3-conversion/`; `npm run compare` rolls both and lists where they differ. Until the switch, `npm run check:tables` does both and checks the result. Deleted with v2.
 
 There is no build step; packages import each other's TypeScript.
 Table content lives in the sibling repo `../rolltables-private/tables`.

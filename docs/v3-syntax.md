@@ -17,7 +17,7 @@ rows:
 
 - A row that only shows text is a string: `range|text`, or just the text when rows are numbered in order.
 - A row that does more is `row` (the same string) plus `do`, its commands in order.
-- A row may have a range and no text (`row: 5-8`). A blank row is `""`. Text for a row that has only a range goes in `do`, which is how text can show a value stored just before it (see Values).
+- A row may have a range and no text (`row: 5-8`). A blank row is `""`, and so is `row` when a row without a range has all its text in `do`. Putting the text in `do` lets it show a value stored just before it (see Values).
 - YAML cuts plain text off at ` #` without an error, and rejects `: `. Quote text that contains either.
 - `instructions` is prose for a person: shown, never run.
 - `choose: Pick the weather` is the choice hint, with its prompt.
