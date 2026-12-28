@@ -85,6 +85,20 @@ rows:
 
 A slot is a path or a `roll` with options. Inside the brackets, `:1` and `:2` pick one of several results, counting from 1, and `:lower` and `:upper` change case.
 
+A slot takes only the text of the row it hits. Anything else that row rolls is listed beneath the text with the slot in it:
+
+```yaml
+title: Animal
+slots: {Sound: ./sound}
+rows:
+  - {row: Dog, do: ["[Sound]"]}
+```
+
+```
+Inn name: The Dog
+  Bark
+```
+
 ## Scales
 
 A scale is a file of its own:

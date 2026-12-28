@@ -5,11 +5,12 @@ import {
   rowStep,
   type Run,
   shownText,
+  slotRuns,
   type Step,
   type TextStep,
 } from '@rolltables/core'
 import {DicesIcon} from 'lucide-react'
-import {createContext, type ReactNode, useContext} from 'react'
+import {createContext, Fragment, type ReactNode, useContext} from 'react'
 import {Button} from './components/ui/button.tsx'
 
 type OnEdit = (edit: Edit) => void
@@ -59,24 +60,7 @@ const RunView = ({run}: {run: Run}) => {
   const head = rowStep(run)
   const title = run.target.title ?? run.target.path
   const text = head && shownText(head)
-  const steps = [...run.fallbacks, ...run.steps].filter((step) => step !== head)
-  const inside = (
-    <>
-      {run.error && (
-        <li>
-          <ErrorLine>{run.error}</ErrorLine>
-        </li>
-      )}
-      {head?.error && (
-        <li>
-          <ErrorLine>{head.error}</ErrorLine>
-        </li>
-      )}
-      {steps.map((step) => (
-        <StepView key={step.address} step={step} />
-      ))}
-    </>
-  )
+  const inside = <InsideRun run={run} />
   // An inline rollable may have neither; what it rolled then takes its place.
   if (!title && !text) return inside
   return (
@@ -98,6 +82,37 @@ const RunView = ({run}: {run: Run}) => {
   )
 }
 
+/** All that a run holds besides the text that heads it, or fills a slot. */
+const InsideRun = ({run}: {run: Run}) => {
+  const head = rowStep(run)
+  return (
+    <>
+      {run.error && (
+        <li>
+          <ErrorLine>{run.error}</ErrorLine>
+        </li>
+      )}
+      {[...run.fallbacks, ...run.steps].map((step) =>
+        step === head ? (
+          <Fragment key={step.address}>
+            {head.error && (
+              <li>
+                <ErrorLine>{head.error}</ErrorLine>
+              </li>
+            )}
+            <BeneathSlots step={head} />
+          </Fragment>
+        ) : (
+          <StepView key={step.address} step={step} />
+        ),
+      )}
+    </>
+  )
+}
+
+const BeneathSlots = ({step}: {step: TextStep}) =>
+  slotRuns(step).map((run) => <InsideRun key={run.address} run={run} />)
+
 const StepView = ({step}: {step: Step}) => {
   const onEdit = useContext(EditContext)
   const error = step.error && <ErrorLine>{step.error}</ErrorLine>
@@ -115,6 +130,9 @@ const StepView = ({step}: {step: Step}) => {
           {isRolled && <Reroll at={step.address} name={`“${step.plain}”`} />}
         </Line>
         {error}
+        <ul className="ml-1.5 border-l pl-4 empty:hidden">
+          <BeneathSlots step={step} />
+        </ul>
       </li>
     )
   }
@@ -142,6 +160,24 @@ const StepView = ({step}: {step: Step}) => {
   )
 }
 
+/**
+ * The text of a run that had just one row to land on and rolled nothing in it
+ * but slots. Rerolling the run could only reroll those, so each is offered
+ * instead.
+ */
+const onlyRow = (run: Run): TextStep | undefined => {
+  const head = rowStep(run)
+  const hasOneRow = run.dice?.groups.every(({sides}) => sides === 1)
+  const kinds = head?.parts.map(({kind}) => kind) ?? []
+  return hasOneRow &&
+    head?.typed === undefined &&
+    kinds.includes('slot') &&
+    !kinds.includes('dice') &&
+    !kinds.includes('percent')
+    ? head
+    : undefined
+}
+
 /** A text, showing which percentage came up, and rerolling slots by a click. */
 const Text = ({step}: {step: TextStep}) => {
   const onEdit = useContext(EditContext)
@@ -150,6 +186,10 @@ const Text = ({step}: {step: TextStep}) => {
     if (part.kind === 'slot') {
       // One that rolled several times may show any of them.
       if (part.runs.length !== 1) return part.text
+      const inner = onlyRow(part.runs[0])
+      // Not when the slot changed its letter case, which the parts don't have.
+      if (inner && inner.plain === part.text)
+        return <Text key={index} step={inner} />
       const at = part.runs[0].address
       return (
         <button

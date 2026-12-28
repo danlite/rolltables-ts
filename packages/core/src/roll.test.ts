@@ -345,6 +345,31 @@ rows: ["The [Animal], [Animal:lower] or [Animal:upper]"]`,
     )
   })
 
+  test('what else a slot rolls is listed beneath the text', () => {
+    const tables = {
+      sound: 'rows: [Bark, Meow]',
+      animal:
+        'slots: {Sound: ./sound}\nrows: [{row: Dog, do: ["[Sound]"]}, Cat]',
+      name: 'slots: {Animal: ./animal}\nrows: ["Old [Animal]"]',
+    }
+    const t = 'slots: {Name: ./name}\nrows: ["The [Name] Inn"]'
+    expect(rolled({...tables, t}, [1, 1, 1, 1])).toBe(
+      lines('/t: The Old Dog Inn', '  Bark'),
+    )
+    const later = 'slots: {Name: ./name}\ndo: ["The [Name] Inn"]\nrows: [Open]'
+    expect(rolled({...tables, t: later}, [1, 1, 1, 1])).toBe(
+      lines('/t: Open', '  The Old Dog Inn', '    Bark'),
+    )
+  })
+
+  test('a slot whose roll fails shows the error', () => {
+    const gap = 'dice: d6\nrows: [1-2|Low, 5-6|High]'
+    const t = 'slots: {Gap: ./gap}\nrows: ["A [Gap] door"]'
+    expect(rolled({gap, t}, [1, 3])).toBe(
+      lines('/t: A  door', '  Error: No row covers 3.'),
+    )
+  })
+
   test('a slot takes text from slots inside its own table', () => {
     expect(
       rolled(

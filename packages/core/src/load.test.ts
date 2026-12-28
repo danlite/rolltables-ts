@@ -39,6 +39,7 @@ describe('the syntax reference', () => {
         'weather',
         'road',
         'animal',
+        'sound',
         'thing',
         'background',
       ].map((path) => [path, ROW]),

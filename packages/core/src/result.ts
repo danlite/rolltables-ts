@@ -103,6 +103,12 @@ export const rowStep = (run: Run): TextStep | undefined =>
   run.steps.find((step) => step.kind === 'text' && step.ofRow) as
     TextStep | undefined
 
+/** The runs that filled a text's slots, unless something was typed over it. */
+export const slotRuns = (step: TextStep): Run[] =>
+  step.typed === undefined
+    ? step.parts.flatMap((part) => (part.kind === 'slot' ? part.runs : []))
+    : []
+
 export const shownText = (step: TextStep): string => step.typed ?? step.plain
 
 /** A part as plain text. */

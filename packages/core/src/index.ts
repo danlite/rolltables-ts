@@ -22,6 +22,7 @@ export {
   rowStep,
   type Run,
   shownText,
+  slotRuns,
   type Step,
   type StoreStep,
   type TextStep,

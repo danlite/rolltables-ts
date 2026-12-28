@@ -4,6 +4,7 @@ import {
   rowStep,
   type Run,
   shownText,
+  slotRuns,
   type Step,
 } from './result.ts'
 
@@ -31,12 +32,20 @@ const ofRun = (run: Run, depth: number): OutlineLine[] => {
   }
   // An inline rollable may have neither; what it rolled then takes its place.
   const shown = Boolean(title || text)
-  const inside = shown ? depth + 1 : depth
-  const steps = [...run.fallbacks, ...run.steps]
   return [
     ...(shown ? [line] : []),
-    ...(run.error ? [errorLine(run, inside)] : []),
-    ...steps.flatMap((step) => ofStep(step, inside, step === head)),
+    ...insideRun(run, shown ? depth + 1 : depth),
+  ]
+}
+
+/** All that a run holds besides the text that heads it, or fills a slot. */
+const insideRun = (run: Run, depth: number): OutlineLine[] => {
+  const head = rowStep(run)
+  return [
+    ...(run.error ? [errorLine(run, depth)] : []),
+    ...[...run.fallbacks, ...run.steps].flatMap((step) =>
+      ofStep(step, depth, step === head),
+    ),
   ]
 }
 
@@ -49,10 +58,17 @@ const ofStep = (step: Step, depth: number, isHead: boolean): OutlineLine[] => {
   const {address} = step
   const error = step.error ? [errorLine(step, depth)] : []
   if (step.kind === 'store') return error
-  if (step.kind === 'text')
+  if (step.kind === 'text') {
+    const inside = isHead ? depth : depth + 1
+    const beneath = slotRuns(step).flatMap((run) => insideRun(run, inside))
     return isHead
-      ? error
-      : [{depth, kind: 'text', address, text: shownText(step)}, ...error]
+      ? [...error, ...beneath]
+      : [
+          {depth, kind: 'text', address, text: shownText(step)},
+          ...error,
+          ...beneath,
+        ]
+  }
   if (step.unopened)
     return [
       {

@@ -49,3 +49,37 @@ rows: ["[Host] is [[tall (50%)]] or [[old (20%)]]"]`,
   expect(html).toContain('<strong>tall (50%)</strong>')
   expect(html).toMatch(/<span[^>]*>old \(20%\)<\/span>/)
 })
+
+test('lists what else a slot rolled beneath the text', () => {
+  const html = render(
+    roll({
+      name: NAME,
+      sound: 'rows: [Bark, Meow]',
+      animal: 'slots: {Sound: ./sound}\nrows: [{row: Dog, do: ["[Sound]"]}]',
+      gap: 'dice: d6+2\nrows: [1-2|Low, 5-6|High]',
+      t: 'slots: {Animal: ./animal, Gap: ./gap}\nrows: ["Old [Animal] [Gap]"]',
+    }),
+  )
+  expect(html).toMatch(/title="Reroll Animal"[^>]*>Dog<\/button>/)
+  expect(html).toMatch(/<li>.*title="Reroll Sound"[^>]*>Bark<\/button>/)
+  expect(html).toContain('No row covers 3.')
+})
+
+test('rerolls each word of a phrase that fills a slot', () => {
+  const words = {
+    trait: 'rows: [Old, Young]',
+    name: NAME,
+    t: 'slots: {Who: ./who}\nrows: ["Meet [Who]"]',
+  }
+  const slots = 'slots: {Trait: ./trait, Name: ./name}'
+  const one = {...words, who: `${slots}\nrows: ["[Trait] [Name]"]`}
+  expect(labels(render(roll(one)))).toEqual([
+    'Reroll Trait',
+    'Reroll Name',
+    'Reroll /t',
+    'Reroll /t',
+  ])
+  // Here the phrase is itself a choice, so it is rerolled as a whole.
+  const two = {...words, who: `${slots}\nrows: ["[Trait] [Name]", Nobody]`}
+  expect(labels(render(roll(two)))).toContain('Reroll Who')
+})

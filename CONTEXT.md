@@ -83,7 +83,7 @@ A `[[...]]` token in text that is evaluated when the text runs — a dice expres
 A run of alternatives written with their chances, all shown with the one that came up marked. It is decided by a d100, recorded like any dice. Chances under 100 in total leave room for none; over 100 is an error.
 
 **Slot**:
-A named gap in a table's text, filled with the text of another table's roll. It targets a table, never a bundle, and takes only the text of the row hit. It rolls when the text first mentions it and is reused for the rest of that table run. It may ask for a change of letter case or for the nth of several rolls. Slots carry text only and never enter the context.
+A named gap in a table's text, filled with the text of another table's roll. It targets a table, never a bundle, and takes only the text of the row hit; whatever else that roll came to is listed beneath the text. It rolls when the text first mentions it and is reused for the rest of that table run. It may ask for a change of letter case or for the nth of several rolls. Slots carry text only and never enter the context.
 _Avoid_: input (reserved for values a run needs), template variable
 
 **Input**:
