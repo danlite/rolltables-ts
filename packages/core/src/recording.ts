@@ -21,6 +21,11 @@ export type Recorded = {
   /** The numbers of the runs a person added to a generate or took away. */
   added?: number[]
   removed?: number[]
+  /**
+   * An edit stopped at a question before coming back to this. If it has no
+   * place once the roll is finished, that is the edit's doing, so it goes.
+   */
+  loose?: true
 }
 
 /** Plain data, so that a host can keep it however it likes. */

@@ -1,6 +1,6 @@
 import {
+  outline,
   type OutlineLine,
-  outlineLines,
   printLine,
   type Problem,
   type Result,
@@ -15,13 +15,7 @@ const colour = (line: OutlineLine): string => {
     .join(': ')
 }
 
-export const showResult = (result: Result): string =>
-  outlineLines(result)
-    .map((line) => {
-      const indent = '  '.repeat(line.depth)
-      return indent + colour(line).replaceAll('\n', `\n${indent}  `)
-    })
-    .join('\n')
+export const showResult = (result: Result): string => outline(result, colour)
 
 export const showProblem = ({path, line, message}: Problem): string =>
   `${chalk.cyan(line ? `${path}:${line}` : path)} ${message}`

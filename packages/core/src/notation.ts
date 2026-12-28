@@ -16,7 +16,7 @@ export const isPath = (text: string): boolean =>
 
 /**
  * A number, dice, or a name. A name may be several words, since a scale's
- * names can be ("Very hot"); `library.ts` checks those against the scale.
+ * names can be ("Very hot"); `tables.ts` checks those against the scale.
  */
 export const readValue = (text: string): Value | undefined => {
   const trimmed = text.trim().replace(/\s+/g, ' ')

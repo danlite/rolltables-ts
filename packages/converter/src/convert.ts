@@ -279,7 +279,10 @@ class FileConverter {
         YAML.isMap(item) ? get(item as Map, 'row') : item
       ) as YAML.Scalar<string>
       text.value = text.value.replace(/^[^|]*/, (range) =>
-        range.replace(/(?<!\d)[1-9](?!\d)/g, '0$&'),
+        range.replace(/(?<!\d)[1-9](?!\d)/g, (digit) => {
+          this.note('additions', 'Its single digits get a 0, as in 01-05.')
+          return `0${digit}`
+        }),
       )
     }
   }

@@ -16,6 +16,11 @@ export type AllSettings = Settings & {
   byHand: Record<string, string>
   /** Where v3 itself does something other than v2, and what. */
   differences: Record<string, string>
+  /**
+   * The numbers of each table that are meant to come out different from v2, and
+   * `settings` if its links, dice, title, instructions or choice hint are.
+   */
+  expected: Record<string, (number | string)[]>
 }
 
 export const readSettings = (): AllSettings =>

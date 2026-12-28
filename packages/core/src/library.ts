@@ -62,7 +62,13 @@ export type Library = {
 }
 
 /** All that a host has to keep to show a roll again or change it. */
-export type Saved = {path: string; inputs: Values; recording: Recording}
+export type Saved = {
+  path: string
+  inputs: Values
+  recording: Recording
+  /** The host's own label for the version of the tables, kept as it is. */
+  contentVersion?: string
+}
 
 export type Outcome = {
   result: Result
@@ -133,14 +139,24 @@ const checkInputs = (rollable: Rollable, inputs: Values): void => {
 }
 
 const outcome = (
-  {path, inputs}: Saved,
+  saved: Saved,
   {result, recording, question, fresh}: Rolled,
 ): Outcome => ({
   result,
-  saved: {path, inputs, recording},
+  saved: {...saved, recording},
   ...(question && {question}),
   fresh,
 })
+
+/** Forgets some of what a roll had no use for. */
+const drop = (
+  {unused, recording, result}: Rolled,
+  goes: (address: Address) => boolean,
+): void => {
+  const gone = new Set(unused.filter(goes))
+  for (const address of gone) delete recording[address]
+  result.orphans = result.orphans.filter(({address}) => !gone.has(address))
+}
 
 export const load = (files: SourceFile[]): Library => {
   const tables = readTables(files)
@@ -154,7 +170,7 @@ export const load = (files: SourceFile[]): Library => {
     const known = Object.entries(inputs).filter(([name]) =>
       declared.includes(name),
     )
-    return roll(
+    const rolled = roll(
       tables,
       pathOfFile(path),
       rollable,
@@ -162,6 +178,9 @@ export const load = (files: SourceFile[]): Library => {
       recording,
       options,
     )
+    if (!rolled.question)
+      drop(rolled, (address) => recording[address].loose === true)
+    return rolled
   }
 
   return {
@@ -178,9 +197,12 @@ export const load = (files: SourceFile[]): Library => {
         ? outcome(saved, rollSaved(saved, options))
         : {unavailable: `There is nothing to roll at ${saved.path}.`},
     edit: (saved, edit, options = {}) => {
-      // Finds what is at each address. Nothing needs to be rolled for that,
-      // unless the tables have changed since; it stops at any open question.
-      const before = rollSaved(saved, {stopAtChoices: true, dice: () => 1})
+      // Finds what is at each address. Past an open question, or where the
+      // tables have changed, this makes up the dice, as nobody will see them.
+      let throws = 0
+      const before = rollSaved(saved, {
+        dice: (sides) => (throws++ % sides) + 1,
+      })
       const recording = applyEdit(
         saved.recording,
         before.places,
@@ -191,14 +213,16 @@ export const load = (files: SourceFile[]): Library => {
         {...saved, recording},
         {...options, ...(edit.do === 'reroll' && {rollAt: edit.at})},
       )
-      if (!after.question) {
-        // What had no place even before the edit is not for it to drop.
-        const old = new Set(before.result.orphans.map(({address}) => address))
-        const {result} = after
-        for (const {address} of result.orphans)
-          if (!old.has(address)) delete after.recording[address]
-        result.orphans = result.orphans.filter(({address}) => old.has(address))
-      }
+      // What had no place even before the edit is not for it to drop.
+      const orphaned = new Set(before.unused)
+      if (!after.question) drop(after, (address) => !orphaned.has(address))
+      else
+        for (const address of after.unused)
+          if (!orphaned.has(address))
+            after.recording[address] = {
+              ...after.recording[address],
+              loose: true,
+            }
       return {
         ...outcome(saved, after),
         removedPins: pinsIn(saved.recording).filter(

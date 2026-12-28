@@ -185,6 +185,20 @@ export const readTables = (sources: SourceFile[]): Tables => {
   /** Rollables that something rolls with a modifier, total or other dice. */
   const adjusted = new Set<Rollable>()
 
+  /** Every name that something could have given a value. */
+  const known = new Set(
+    [...scopes.keys()].flatMap((rollable) => [
+      ...inputsOf(rollable),
+      ...(rollable.kind === 'table' && rollable.stores !== undefined
+        ? [rollable.stores]
+        : []),
+      ...[
+        ...contentsOf(rollable).commands,
+        ...(rollable.fallbacks ?? []),
+      ].flatMap(namesSet),
+    ]),
+  )
+
   // Everything has a scope now, so links can be checked against their targets.
   for (const [rollable, scope] of scopes) {
     const {source, read} = files.get(scope.path)!
@@ -202,7 +216,10 @@ export const readTables = (sources: SourceFile[]): Tables => {
       scale?: string[],
     ) => {
       if (value?.kind !== 'name' || scale?.includes(value.name)) return
-      if (!isReadableName(value.name))
+      const isValue = isReadableName(value.name)
+      const isUnknown =
+        scale && !value.name.startsWith('$') && !known.has(value.name)
+      if (!isValue || isUnknown)
         report(
           node,
           scale
@@ -268,9 +285,7 @@ export const readTables = (sources: SourceFile[]): Tables => {
 
     const inputs = inputsOf(rollable)
     for (const fallback of rollable.fallbacks ?? []) {
-      const fills =
-        fallback.type === 'store' ? fallback.values : (fallback.export ?? [])
-      for (const {name} of fills)
+      for (const name of namesSet(fallback))
         if (!inputs.includes(name))
           report(fallback, `This fallback fills ${name}, which isn't an input.`)
     }
@@ -327,6 +342,14 @@ export const readTables = (sources: SourceFile[]): Tables => {
     },
   }
 }
+
+/** The names that a command gives values to. */
+export const namesSet = (command: Command): string[] =>
+  command.type === 'store'
+    ? command.values.map(({name}) => name)
+    : command.type === 'generate'
+      ? (command.export ?? []).map(({name}) => name)
+      : []
 
 /** A row's text as written, which may be the first text its body shows. */
 export const rowText = (body: Command[]): string => {

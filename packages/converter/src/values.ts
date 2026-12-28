@@ -69,7 +69,13 @@ export const diceOf = ({dice, rows}: V2Table): string =>
   dice && dice !== '#' ? dice : `d${groupRows(rows).length}`
 
 /** The options that read a value, and what v2 uses when there is none. */
-const READERS = ['rollCount', 'modifier', 'total'] as const
+const READERS = [
+  'rollCount',
+  'modifier',
+  'total',
+  'ignore',
+  'dimension',
+] as const
 
 export type Needs = {
   /** Keys written in a file's rows that something reads. */
@@ -88,10 +94,10 @@ const into = <K, V>(map: Map<K, V>, key: K, make: () => V): V => {
 
 const readsOf = (link: V2Link) =>
   READERS.flatMap((option) => {
-    const name = link[option]
-    return typeof name === 'string' && !name.startsWith('$')
-      ? [{option, name}]
-      : []
+    const names = [link[option]].flat()
+    return names.flatMap((name) =>
+      typeof name === 'string' && /^[a-z_]/i.test(name) ? [{option, name}] : [],
+    )
   })
 
 export const findNeeds = (files: Map<string, V2File>): Needs => {
@@ -107,6 +113,18 @@ export const findNeeds = (files: Map<string, V2File>): Needs => {
   /** The caller has to give this value, or v2's default is used. */
   const expect = (path: string, link: V2Link, option: string, name: string) => {
     const target = files.get(followV2(path, link.path))
+    if (option === 'dimension' || option === 'ignore') {
+      const names = isTable(target) ? (target.dimensions ?? []) : []
+      const isColumn = names.some(
+        (one) => one.toLowerCase() === name.toLowerCase(),
+      )
+      if (option === 'ignore' || !isColumn)
+        needs.problems.push({
+          path,
+          message: `${option} reads ${name}, which nothing here sets.`,
+        })
+      return
+    }
     const dice = isTable(target) ? diceOf(target) : ''
     const fallback = {rollCount: 1, modifier: 0, total: dice}[option] ?? 0
     const known = into(needs.inputs, path, () => new Map())
@@ -135,6 +153,22 @@ export const findNeeds = (files: Map<string, V2File>): Needs => {
     return (
       isTable(file) &&
       groupRows(file.rows).some(({text}) => keysIn(text).includes(key))
+    )
+  }
+  /** Whether a bundle has it from one of its steps, which v2 passed on. */
+  const writesWithin = (path: string, key: string): boolean => {
+    const file = files.get(path)
+    return (
+      file !== undefined &&
+      !isTable(file) &&
+      file.tables.some((step) => {
+        const target = followV2(path, step.path)
+        return (
+          step.store?.[key] !== undefined ||
+          writes(target, key) ||
+          writesWithin(target, key)
+        )
+      })
     )
   }
   const exports = (
@@ -168,8 +202,16 @@ export const findNeeds = (files: Map<string, V2File>): Needs => {
         )
         for (const giver of givers)
           exports(giver, followV2(path, giver.path), name, name)
-        if (!givers.length && !before.some((one) => one.store?.[name]))
-          expect(path, step, option, name)
+        if (givers.length || before.some((one) => one.store?.[name])) continue
+        const nested = before.find((one) =>
+          writesWithin(followV2(path, one.path), name),
+        )
+        if (nested)
+          needs.problems.push({
+            path,
+            message: `${name} comes from somewhere within ${nested.path}, which has to export it.`,
+          })
+        else expect(path, step, option, name)
       }
     })
 

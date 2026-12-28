@@ -29,7 +29,7 @@ const ofRun = (run: Run, depth: number): OutlineLine[] => {
     title,
     text,
   }
-  // An inline table may have neither; what it rolled then takes its place.
+  // An inline rollable may have neither; what it rolled then takes its place.
   const shown = Boolean(title || text)
   const inside = shown ? depth + 1 : depth
   const steps = [...run.fallbacks, ...run.steps]
@@ -76,11 +76,14 @@ export const printLine = ({kind, title, text}: OutlineLine): string =>
       ? `Error: ${text}`
       : [title, text].filter(Boolean).join(': ')
 
-/** A result as plain indented text. */
-export const outline = (result: Result): string =>
+/** A result as indented text, plain unless a host prints lines its own way. */
+export const outline = (
+  result: Result,
+  print: (line: OutlineLine) => string = printLine,
+): string =>
   outlineLines(result)
     .map((line) => {
       const indent = '  '.repeat(line.depth)
-      return indent + printLine(line).replaceAll('\n', `\n${indent}  `)
+      return indent + print(line).replaceAll('\n', `\n${indent}  `)
     })
     .join('\n')

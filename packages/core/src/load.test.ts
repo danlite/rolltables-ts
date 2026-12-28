@@ -302,7 +302,7 @@ describe('keys, commands and options', () => {
     expect(problems(text).join('\n')).toContain(message)
   })
 
-  test('gives the line of each problem, inside inline tables too', () => {
+  test('gives the line of each problem, inside inline rollables too', () => {
     expect(
       problems(`
 rows:
@@ -394,6 +394,27 @@ rows:
     expect(
       problemsIn({plain: ROW, t: 'do: [{roll: ./plain, with: {a: 1}}]'}),
     ).toEqual(['t.yml:1 with sets a, but its target takes no inputs.'])
+  })
+
+  test('reports a name that is neither in the scale nor set by anything', () => {
+    const scales = 'scales: {warmth: ./temperature}'
+    const stores = (value: string) =>
+      problemsIn({
+        temperature: TEMPERATURE,
+        other: 'do: [{store: {elsewhere: 1}}]',
+        t: `${scales}\ndo: [{store: {warmth: ${value}}}]`,
+      })
+    expect(stores('Hot')).toEqual([])
+    expect(stores('elsewhere')).toEqual([])
+    expect(stores('Hto')).toEqual([
+      `t.yml:2 "Hto" isn't in the scale of warmth, which has Freezing, Very mild, Hot.`,
+    ])
+  })
+
+  test('dice too big to work with are a problem, and the rest still load', () => {
+    expect(
+      problemsIn({plain: ROW, t: 'dice: d1000000000\nrows: [1|A]'}),
+    ).toEqual([expect.stringContaining(`Can't read "d1000000000" as dice`)])
   })
 
   test("reports stores rows that don't match the scale", () => {

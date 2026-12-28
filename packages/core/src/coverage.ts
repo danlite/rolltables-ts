@@ -2,6 +2,7 @@
 import {possibleTotals} from './dice.ts'
 import type {Range, Row, Table} from './model.ts'
 import {printRange} from './notation.ts'
+import {rangesOf} from './tables.ts'
 
 type Found = {row?: Row; message: string}
 
@@ -42,9 +43,7 @@ export const checkCoverage = (
     const where = name === undefined ? '' : ` in the column ${name}`
     const covered = rows
       .flatMap((row, index) => {
-        const range = row.ranges
-          ? row.ranges[column]
-          : {from: index + 1, to: index + 1}
+        const range = rangesOf(row, index)[column]
         return range ? [{row, ...range}] : []
       })
       .sort((a, b) => a.from - b.from)
@@ -63,19 +62,18 @@ export const checkCoverage = (
       if (next.to > reached.to) reached = next
     }
 
-    if (adjusted) {
-      if (gaps.length)
-        found.push({
-          message: `No row covers ${gaps.map(printRange).join(', ')}${where}.`,
-        })
-      return found
-    }
-    const totals = [...possibleTotals(dice!)]
-    const missing = totals.filter(
-      (total) => !covered.some(({from, to}) => total >= from && total <= to),
-    )
-    if (missing.length)
-      found.push({message: `No row covers ${list(missing)}${where}.`})
+    // Something else may roll any total between the first row and the last.
+    const missing = new Set<number>()
+    if (adjusted)
+      for (const {from, to} of gaps)
+        for (let total = from; total <= to; total++) missing.add(total)
+    const totals = dice ? [...possibleTotals(dice)] : []
+    for (const total of totals)
+      if (!covered.some(({from, to}) => total >= from && total <= to))
+        missing.add(total)
+    if (missing.size)
+      found.push({message: `No row covers ${list([...missing])}${where}.`})
+    if (adjusted) return found
     const lowest = Math.min(...totals)
     const highest = Math.max(...totals)
     for (const {row, from, to} of covered)

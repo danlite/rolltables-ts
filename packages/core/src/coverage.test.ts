@@ -54,6 +54,10 @@ describe('ranges and dice', () => {
         by: 'do: [{roll: ./t, total: 2}]',
       }),
     ).toEqual(['t No row covers 1.'])
+    const short = 'dice: d6\nrows: [1-3|A, 4-5|B]'
+    expect(
+      problemsIn({t: short, by: 'do: [{roll: ./t, modifier: 1}]'}),
+    ).toEqual(['t No row covers 6.'])
   })
 
   test('the table can still be rolled', () => {

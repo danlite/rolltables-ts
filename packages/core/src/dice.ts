@@ -21,6 +21,7 @@ export type DiceFormula = {
 const TERM =
   /([+-]?)(?:(\d*)d(\d+)(?:([kd])([hl])?(\d+))?(?:\*(-?\d+))?|(\d+))/y
 const MOST_DICE = 1000
+const MOST_SIDES = 1000
 
 const parseTerms = (text: string): DiceTerm[] | undefined => {
   const terms: DiceTerm[] = []
@@ -43,7 +44,12 @@ const parseTerms = (text: string): DiceTerm[] | undefined => {
       sides: Number(sides),
       multiplier: multiplier === undefined ? 1 : Number(multiplier),
     }
-    if (term.count < 1 || term.count > MOST_DICE || term.sides < 1)
+    if (
+      term.count < 1 ||
+      term.count > MOST_DICE ||
+      term.sides < 1 ||
+      term.sides > MOST_SIDES
+    )
       return undefined
     if (action) {
       const keeping = action === 'k'

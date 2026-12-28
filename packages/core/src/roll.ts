@@ -40,6 +40,7 @@ import {
   followLink,
   inputsOf,
   rangesOf,
+  namesSet,
   rowText,
   type Scope,
   type Tables,
@@ -131,6 +132,8 @@ export type Rolled = {
   question?: Question
   /** Where dice were rolled now, rather than taken from the recording. */
   fresh: Address[]
+  /** What the recording holds that this roll had no use for. */
+  unused: Address[]
   places: Places
 }
 
@@ -159,13 +162,26 @@ export const roll = (
     held: false,
   })
   const {errors, question, fresh, places} = roller
-  const {kept, unused, orphans} = roller.recorded()
+  const {kept, unused, lost} = roller.recorded()
   return {
     // Until the roll is finished, there is no telling what has no place in it.
-    result: {root: run, errors, orphans: question ? [] : orphans},
+    result: {
+      root: run,
+      errors,
+      orphans: question
+        ? []
+        : [
+            ...lost,
+            ...Object.entries(unused).map(([address, recorded]) => ({
+              address,
+              recorded,
+            })),
+          ],
+    },
     recording: {...unused, ...kept},
     question,
     fresh,
+    unused: Object.keys(unused),
     places,
   }
 }
@@ -197,17 +213,14 @@ class Roller {
     this.die = options.dice ?? randomDie
   }
 
-  recorded(): {kept: Recording; unused: Recording; orphans: RecordedItem[]} {
+  recorded(): {kept: Recording; unused: Recording; lost: RecordedItem[]} {
     const unused = Object.entries(this.before).filter(
       ([address]) => !this.used.has(address),
     )
     return {
       kept: this.after,
       unused: Object.fromEntries(unused),
-      orphans: [
-        ...this.lost,
-        ...unused.map(([address, recorded]) => ({address, recorded})),
-      ],
+      lost: this.lost,
     }
   }
 
@@ -230,12 +243,12 @@ class Roller {
   }
 
   /** Does something that may fail, noting the error on the step or run. */
-  private attempt(node: {address: Address; error?: string}, act: () => void) {
+  private attempt(place: {address: Address; error?: string}, act: () => void) {
     try {
       act()
     } catch (error) {
-      node.error = failure(error)
-      this.errors.push(node.address)
+      place.error = failure(error)
+      this.errors.push(place.address)
     }
   }
 
@@ -320,9 +333,7 @@ class Roller {
     const {context, run} = frame
     const inputs = inputsOf(rollable)
     for (const command of rollable.fallbacks ?? []) {
-      const fills =
-        command.type === 'store' ? command.values : (command.export ?? [])
-      const missing = fills.filter(({name}) => !context.has(name))
+      const missing = namesSet(command).filter((name) => !context.has(name))
       if (missing.length === 0) continue
       // What a fallback writes fills an input, so the run didn't write it.
       const filling: Frame = {
@@ -341,7 +352,7 @@ class Roller {
         filling,
         run.fallbacks,
       )
-      for (const {name} of missing) {
+      for (const name of missing) {
         const value = filling.wrote.get(name)
         if (value !== undefined) context.set(name, value)
       }
@@ -435,9 +446,9 @@ class Roller {
       } else if (
         this.options.stopAtChoices &&
         table.choose !== undefined &&
-        this.options.rollAt !== address
-      ) {
+        this.options.rollAt !== address &&
         this.ask(table.choose, rows, order, address)
+      ) {
         return undefined
       } else {
         if (formula === undefined)
@@ -467,12 +478,13 @@ class Roller {
     return hit.row
   }
 
+  /** Asks which row to take, unless there is none left to offer. */
   private ask(
     prompt: string,
     rows: {row: Row; range: Range}[],
     {refuses, taken}: Order,
     at: Address,
-  ): void {
+  ): boolean {
     const allowed = ({row, range: {from, to}}: (typeof rows)[number]) => {
       if (taken?.all.has(row)) return false
       if (!refuses) return true
@@ -480,13 +492,14 @@ class Roller {
         if (!refuses(total)) return true
       return false
     }
+    const offered = rows.filter(allowed)
+    if (offered.length === 0) return false
     this.question = {
       at,
       prompt,
-      rows: rows
-        .filter(allowed)
-        .map(({row, range}) => ({range, text: rowText(row.body)})),
+      rows: offered.map(({row, range}) => ({range, text: rowText(row.body)})),
     }
+    return true
   }
 
   /** Rolls until the total isn't refused. */

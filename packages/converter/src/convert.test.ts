@@ -183,6 +183,29 @@ rows:
   })
 })
 
+describe('values the converter cannot place', () => {
+  const messages = (tables: Record<string, string>) =>
+    convertAll(tables).problems.map(({message}) => message)
+  const size = 'rows:\n  - Big [[@n:3]]\n'
+
+  test('from within another bundle are a problem', () => {
+    const inner = 'tables:\n  - path: ./size\n'
+    const t = 'tables:\n  - path: ./inner\n  - path: ./size\n    rollCount: n\n'
+    expect(messages({t, inner, size})).toEqual([
+      'n comes from somewhere within ./inner, which has to export it.',
+    ])
+  })
+
+  test('that ignore reads are exported, or are a problem', () => {
+    const t = 'tables:\n  - path: ./size\n  - path: ./size\n    ignore: n\n'
+    expect(messages({t, size})).toEqual([])
+    expect(converted({t, size})).toContain('export: [n]')
+    expect(messages({t: t.replace(': n', ': m'), size})).toEqual([
+      'ignore reads m, which nothing here sets.',
+    ])
+  })
+})
+
 describe('tables', () => {
   test('inputs become slots, counted from 1, without colours', () => {
     const t = `inputs:
@@ -235,13 +258,17 @@ rows:
 
   test('a chosen dimension is passed on only under another name', () => {
     const wide = 'dimensions: [A, B]\ndice: d4\nrows: []\n'
+    const a = 'rows:\n  - "[[@size:1]] [[@other:2]]"\n'
     const t = `tables:
+  - path: ./a
   - path: ./wide
     dimension: size
   - path: ./wide
     dimension: other
 `
-    expect(converted({t, wide}, {columns: {'/wide': 'size'}})).toBe(`do:
+    expect(converted({t, a, wide}, {columns: {'/wide': 'size'}})).toBe(`do:
+  - roll: ./a
+    export: [size, other]
   - roll: ./wide
   - roll: ./wide
     with: {size: other}

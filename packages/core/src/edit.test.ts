@@ -579,6 +579,81 @@ describe('stopping at a choice', () => {
   })
 })
 
+describe('choices in awkward places', () => {
+  const choices = {stopAtChoices: true}
+  const c = 'choose: Which?\nrows: [A, B]'
+
+  test('nothing left to offer is an error, not a question', () => {
+    const t = 'do: [{roll: ./c, rollCount: 3, unique: true}, "[[1d6]]"]'
+    const {first, edit} = start({c, t}, [1, 2, 4])
+    expect(shown(first)).toContain('nothing left to roll')
+    const at = '#1 > do:text'
+    expect(shown(edit(first.saved, {do: 'reroll', at}, [5]))).toContain('5')
+
+    const stopping = start({c, t}, [], choices)
+    const row = {from: 1, to: 1}
+    const run = '#1 > do:/c'
+    const one = stopping.edit(stopping.first.saved, {
+      do: 'pick',
+      at: `${run}#1`,
+      row,
+    })
+    const all = stopping.edit(
+      one.saved,
+      {do: 'pick', at: `${run}#2`, row: {from: 2, to: 2}},
+      [6],
+    )
+    expect(all.question).toBeUndefined()
+  })
+
+  test('answering keeps what changed tables have no place for', () => {
+    const old = library({a: 'rows: [A, B]', t: 'do: [{roll: ./a}]'})
+    const {saved} = old.run('t', {}, {dice: falling(2)})
+    const changed = library({c, t: 'do: [{roll: ./c}]'})
+    const asked = changed.replay(saved, choices) as Outcome
+    const done = changed.edit(
+      asked.saved,
+      {do: 'reroll', at: asked.question!.at},
+      {...choices, dice: falling(1)},
+    )
+    const orphan = {address: '#1 > do:/a#1', recorded: {dice: [2]}}
+    expect(done.result.orphans).toEqual([orphan])
+    expect(done.saved.recording[orphan.address]).toEqual({dice: [2]})
+  })
+
+  test('answering drops what the answer leaves no place for', () => {
+    const tables = {
+      ...WORLD,
+      climate: `choose: Which?${WORLD.climate}`,
+      kind: `
+rows:
+  - {row: Plain, do: [{store: {temp: 1}}]}
+  - {row: Chosen, do: [{roll: ./climate, export: [temp]}]}`,
+      t: 'do: [{roll: ./kind, export: [temp]}, {roll: ./life, total: temp}]',
+    }
+    const {first, edit} = start(tables, [1, 2], choices)
+    const asked = edit(first.saved, {do: 'reroll', at: '#1 > do:/kind#1'}, [2])
+    const size = `${LIFE} > 1:/size#1`
+    expect(asked.saved.recording[size]).toEqual({dice: [2], loose: true})
+    const {at} = asked.question!
+    const hot = edit(asked.saved, {do: 'reroll', at}, [2, 1])
+    expect(hot.result.orphans).toEqual([])
+    expect(hot.saved.recording[size]).toBeUndefined()
+    // The same temperature as before has a place for it after all.
+    const cold = edit(asked.saved, {do: 'reroll', at}, [1])
+    expect(cold.saved.recording[size]).toEqual({dice: [2]})
+  })
+})
+
+test("a host's label for its version of the tables is kept", () => {
+  const loaded = library({t: 'rows: [A, B]'})
+  const saved = {...loaded.run('t').saved, contentVersion: 'abc123'}
+  expect(loaded.replay(saved)).toMatchObject({saved})
+  expect(
+    loaded.edit(saved, {do: 'reroll', at: '#1'}).saved.contentVersion,
+  ).toBe('abc123')
+})
+
 describe('an edit that makes no sense', () => {
   const {first, loaded} = start(
     {a: 'rows: [A, B]', t: 'do: [{roll: ./a}, Text, {store: {n: 1}}]'},

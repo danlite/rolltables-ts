@@ -1,16 +1,15 @@
 /**
  * Rolls every number of every v2 table in both v2 and v3 and reports where they
- * disagree, other than where the conversion report says they should. The dice
+ * disagree, other than where the settings say they should. The dice
  * all fall the same way throughout a comparison, so it doesn't matter that the
  * two versions roll things in a different order.
  */
 import {isDeepStrictEqual} from 'node:util'
-import {readFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {readTableFiles} from '@rolltables/cli/files'
 import {load, type Result, type Run, type Step} from '@rolltables/core'
 import * as YAML from 'yaml'
-import {CONVERSION, OUTPUT, readSettings, REPORT} from './places.ts'
+import {CONVERSION, OUTPUT, readSettings} from './places.ts'
 import {followV2} from './values.ts'
 
 /**
@@ -41,7 +40,12 @@ type V2Ref = {path: string; unique?: boolean; ignore?: unknown}
 type V2Table = {
   identifier: string
   dice: unknown
-  rows: {range: number | number[]; meta?: V2Ref[]; inlineTables?: V2Table[]}[]
+  rows: {
+    text: string
+    range: number | number[]
+    meta?: V2Ref[]
+    inlineTables?: V2Table[]
+  }[]
   inputs?: Record<string, V2Ref>
   rowForRoll(total: number): object | undefined
   autoEvaluate?: boolean
@@ -77,20 +81,13 @@ const {getDiceRange} = await v2<{
 }>('range.ts')
 
 const settings = readSettings()
-const report = readFileSync(REPORT, 'utf8')
-const sectionOf = (heading: string): string =>
-  report.split(`## ${heading}\n`)[1].split('\n## ')[0]
-/** The tables that the report says are different in what they roll. */
-const explained = new Set(
-  [sectionOf('Written by hand'), sectionOf('Different from v2 on purpose')]
-    .join('\n')
-    .split('\n')
-    // The comparison leaves out what waits to be opened, and has no colours.
-    .filter(
-      (line) => !/(?:waits to be opened|lose their colours)\.$/.test(line),
-    )
-    .flatMap((line) => line.match(/^- `([^`]+)`/)?.[1] ?? []),
-)
+/** Whether the settings say that this number, or `settings`, should differ. */
+const isExpected = (path: string, at: number | 'settings'): boolean =>
+  (settings.expected[path] ?? []).some((one) => {
+    if (at === 'settings' || typeof one === 'number') return one === at
+    const [from, to] = one.split('-').map(Number)
+    return at >= from && at <= to
+  })
 
 const v3Files = readTableFiles(OUTPUT)
 
@@ -228,8 +225,14 @@ const fromV3 = (run: Run, depth: number): Rolled => {
 }
 
 const different = new Map<string, string>()
-const differ = (path: string, message: string): void => {
-  if (!explained.has(path) && !different.has(path)) different.set(path, message)
+let expected = 0
+const differ = (
+  path: string,
+  at: number | 'settings' | undefined,
+  message: string,
+): void => {
+  if (at !== undefined && isExpected(path, at)) expected++
+  else if (!different.has(path)) different.set(path, message)
 }
 
 /** Reports the innermost rolls that disagree. */
@@ -241,11 +244,13 @@ const compare = (old: Rolled, now: Rolled, at: string): void => {
   if (!isDeepStrictEqual(oldSelf, nowSelf))
     differ(
       path,
+      old.total,
       `v2 ${JSON.stringify(oldSelf)}\n  v3 ${JSON.stringify(nowSelf)}`,
     )
   else if (oldUnder.length !== nowUnder.length)
     differ(
       path,
+      old.total,
       `v2 rolls ${oldUnder.length} under ${JSON.stringify(old.texts)}, v3 ${nowUnder.length}`,
     )
   else oldUnder.forEach((one, index) => compare(one, nowUnder[index], path))
@@ -253,25 +258,46 @@ const compare = (old: Rolled, now: Rolled, at: string): void => {
 
 /** The options that aren't written alike in v2 and v3. The rolls cover them. */
 const CHANGED = ['store', 'export', 'dimension', 'with', 'deferred', 'meta']
-/** Every link in a file but its slots', with the options that are. */
-const links = (value: unknown, from: string): object[] => {
+/**
+ * What a file says besides its rows' texts: its links with their options, and
+ * each rollable's dice, title, instructions and choice hint.
+ */
+const saidIn = (value: unknown, from: string): object[] => {
   if (typeof value !== 'object' || value === null) return []
+  if (Array.isArray(value)) return value.flatMap((one) => saidIn(one, from))
   const {path, roll = path, ...rest} = value as Record<string, unknown>
-  return [
-    ...(typeof roll === 'string'
-      ? [
-          {
-            target: followV2(from, roll),
-            ...Object.fromEntries(
-              Object.entries(rest).filter(([key]) => !CHANGED.includes(key)),
-            ),
-          },
-        ]
-      : []),
-    ...Object.entries({...rest, roll}).flatMap(([key, inner]) =>
-      ['inputs', 'slots', 'fallbacks'].includes(key) ? [] : links(inner, from),
-    ),
-  ]
+  const said: object[] = []
+  if (typeof roll === 'string')
+    said.push({
+      target: followV2(from, roll),
+      ...Object.fromEntries(
+        Object.entries(rest).filter(([key]) => !CHANGED.includes(key)),
+      ),
+    })
+  if (
+    'rows' in rest ||
+    'tables' in rest ||
+    ('do' in rest && !('row' in rest))
+  ) {
+    const {title, dice, instructions, choose, selectablePrompt} = rest
+    said.push({
+      title,
+      dice: dice === '#' ? undefined : dice,
+      instructions,
+      choose: choose ?? selectablePrompt,
+    })
+  }
+  const slots = rest.slots ?? rest.inputs ?? {}
+  if (!Array.isArray(slots))
+    for (const [slot, spec] of Object.entries(slots))
+      said.push(
+        {slot},
+        ...saidIn(typeof spec === 'string' ? {roll: spec} : spec, from),
+      )
+  for (const [key, inner] of Object.entries({...rest, roll}))
+    if (!['inputs', 'slots', 'fallbacks'].includes(key))
+      said.push(...saidIn(inner, from))
+  return said
 }
 
 // v2 complains of tables whose rows go past their dice, which v3 allows.
@@ -304,6 +330,11 @@ for (const rollable of rollables) {
   const prepareTable = ({rows, inputs}: V2Table): void => {
     for (const row of rows) {
       row.meta = prepare(row.meta)
+      // Written the way v3 has it, for the texts to be the same.
+      row.text = row.text.replace(
+        /\[\[(\d+) percent ([^[\]]+)\]\]/g,
+        '[[$2 ($1%)]]',
+      )
       row.inlineTables?.forEach(prepareTable)
     }
     for (const [slot, ref] of Object.entries(inputs ?? {}))
@@ -331,7 +362,7 @@ const files = v3Files.map(({path, text}) => ({
 for (const rollable of rollables) {
   const {path, column} = columnOf(rollable.identifier)
   if (!v3Paths.has(path)) {
-    differ(path, 'It is missing from v3.')
+    differ(path, undefined, 'It is missing from v3.')
     continue
   }
   const add = (options: object, again: boolean, roll: Roll['roll']) => {
@@ -375,7 +406,7 @@ let endless = 0
 
 const library = load(files)
 for (const {path, message, minor} of library.problems)
-  if (!minor) differ(path, `It doesn't load: ${message}`)
+  if (!minor) differ(path, undefined, `It doesn't load: ${message}`)
 for (const fall of FALLS) {
   Math.random = () => fall
   const dice = (sides: number) => Math.floor(fall * sides) + 1
@@ -397,16 +428,20 @@ for (const {path, text} of v2Files) {
   const now = v3Texts.get(path)
   if (now === undefined) continue // One of the files that held many bundles.
   const at = `/${path.replace(/\.yml$/, '')}`
-  if (
-    !isDeepStrictEqual(links(YAML.parse(text), at), links(YAML.parse(now), at))
-  )
-    differ(at, 'Its links lead elsewhere, or have other options.')
+  const old = saidIn(YAML.parse(text), at)
+  if (!isDeepStrictEqual(old, saidIn(YAML.parse(now), at)))
+    differ(
+      at,
+      'settings',
+      'Its links or their options differ, or its dice, title, instructions or choice hint.',
+    )
 }
 
 for (const [path, message] of different) console.log(`${path}\n  ${message}`)
 console.log(
   `${rolls.length} numbers compared, and each row with the dice falling ${FALLS.length} ways. ` +
     `${endless} never ended, so only their links were compared. ` +
-    `${different.size} tables differ from v2 beyond what the report explains.`,
+    `${expected} differ as the settings say they should. ` +
+    `${different.size} tables differ from v2 in other ways.`,
 )
 process.exitCode = different.size ? 1 : 0
