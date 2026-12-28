@@ -1,0 +1,7 @@
+{
+  // No Node or browser types, so using `fs`, `process` or `document` is an error.
+  // Tests are checked by tsconfig.test.json, because Vitest brings Node's types in.
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

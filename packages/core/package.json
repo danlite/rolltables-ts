@@ -1,0 +1,13 @@
+{
+  "name": "@rolltables/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "yaml": "^2.8.2"
+  }
+}

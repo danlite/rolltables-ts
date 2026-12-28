@@ -1,4 +1,5 @@
 import chalk from 'chalk'
+import {describe, expect, test} from 'vitest'
 import {evaluatePlaceholders} from '../evaluate'
 import {parseDice} from '../parse'
 
