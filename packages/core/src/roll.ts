@@ -14,7 +14,7 @@ import type {
   TextPart,
   Value,
 } from './model.ts'
-import {printText} from './notation.ts'
+import {printRange, printText} from './notation.ts'
 import {
   type Address,
   type GenerateStep,
@@ -588,9 +588,6 @@ const rowFor = <T extends {range: Range}>(
   if (total > highest.range.to) return highest
   return rows.find(({range}) => total >= range.from && total <= range.to)
 }
-
-export const printRange = ({from, to}: Range): string =>
-  from === to ? String(from) : `${from}-${to}`
 
 const printPart = (part: Part): string => {
   switch (part.kind) {

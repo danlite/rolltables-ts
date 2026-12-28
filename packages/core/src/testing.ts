@@ -5,11 +5,10 @@ export const library = (tables: Record<string, string>): Library => {
   const loaded = load(
     Object.entries(tables).map(([path, text]) => ({path: `${path}.yml`, text})),
   )
-  if (loaded.problems.length)
+  const serious = loaded.problems.filter(({minor}) => !minor)
+  if (serious.length)
     throw new Error(
-      loaded.problems
-        .map(({path, message}) => `${path}: ${message}`)
-        .join('\n'),
+      serious.map(({path, message}) => `${path}: ${message}`).join('\n'),
     )
   return loaded
 }

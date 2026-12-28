@@ -18,7 +18,8 @@ export type Description = {
   title?: string
   instructions?: string
   inputs: InputInfo[]
-  columns?: string[]
+  /** The input that picks the column, and the columns' names. */
+  columns?: {input: string; names: string[]}
   /** What to ask when a person is offered the choice of row. */
   choiceHint?: string
   /** One range for each column; a table without columns has one. */
@@ -73,7 +74,7 @@ const describe = (tables: Tables, path: string): Description => {
       scale: scales.get(name),
       fallback: fallbackFor(rollable, name),
     })),
-    columns: columns?.names,
+    columns,
     choiceHint: table?.choose,
     rows: table?.rows.map((row, index) => ({
       ranges: rangesOf(row, index),

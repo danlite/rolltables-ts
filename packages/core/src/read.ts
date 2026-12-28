@@ -36,6 +36,8 @@ export type FileProblem = {
   where: string
   /** Counted from 1. */
   line?: number
+  /** The table can be rolled all the same. */
+  minor?: true
 }
 
 export type ReadFile = {
@@ -85,8 +87,10 @@ const orUnset = <T>(list: T[]): T[] | undefined =>
   list.length ? list : undefined
 
 class Reader {
-  readonly problems: {message: string; where: string}[] = []
+  readonly problems: FileProblem[] = []
   readonly places = new Map<object, string>()
+  /** Rows whose range starts with a single digit, as it was written. */
+  private readonly unpadded = new Map<Row, string>()
   /** The slots of the table being read. */
   private slotNames: ReadonlySet<string> = new Set()
   private readonly cutOff: ReadonlySet<string>
@@ -296,10 +300,12 @@ class Reader {
     if (Array.isArray(value.rows) && value.rows.length === 0)
       this.report(join(where, 'rows'), 'A table needs at least one row.')
     this.checkRows(rows, columns)
+    const dice = get('dice', this.dice.bind(this))
+    if (dice === 'd100' || dice === '1d100') this.checkPadding(rows)
     const table: Table = {
       kind: 'table',
       ...shared,
-      dice: get('dice', this.dice.bind(this)),
+      dice,
       choose: get('choose', string),
       stores: get('stores', this.name.bind(this)),
       columns,
@@ -364,7 +370,10 @@ class Reader {
         ? readRanges(String(value.row).trim())
         : ''
     if (typeof alone !== 'string')
-      return this.place(where, {ranges: alone, body: commands})
+      return this.ranged(
+        this.place(where, {ranges: alone, body: commands}),
+        String(value.row),
+      )
     const text = this.string(value.row, join(where, 'row'))
     return text === undefined ? undefined : this.rowWith(text, commands, where)
   }
@@ -388,7 +397,30 @@ class Reader {
     const text = written.slice(bar + 1).trim()
     if (text !== '') row.body.push(this.place(where, this.text(text, where)))
     row.body.push(...commands)
-    return this.place(where, row)
+    this.place(where, row)
+    return bar === -1 ? row : this.ranged(row, written.slice(0, bar))
+  }
+
+  private ranged(row: Row, written: string): Row {
+    const single = written.split('/').find((cell) => /^\s*\d(?!\d)/.test(cell))
+    if (single) this.unpadded.set(row, single.trim())
+    return row
+  }
+
+  /** On a d100, books and v2 tables write 01-05, which keeps rows aligned. */
+  private checkPadding(rows: Row[]): void {
+    for (const row of rows) {
+      const written = this.unpadded.get(row)
+      if (written === undefined) continue
+      const padded = written.replace(/\d+/g, (digits) =>
+        digits.padStart(2, '0'),
+      )
+      this.problems.push({
+        where: this.places.get(row) ?? '',
+        message: `Write ${written} with two digits, as in ${padded}, like other d100 tables.`,
+        minor: true,
+      })
+    }
   }
 
   private checkRows(rows: Row[], columns: Columns | undefined): void {

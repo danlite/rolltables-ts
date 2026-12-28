@@ -12,6 +12,7 @@ import type {
   Target,
   Value,
 } from './model.ts'
+import {checkCoverage} from './coverage.ts'
 import {isReadableName, printText} from './notation.ts'
 import {type ReadFile, readFile, wrongColumnCount} from './read.ts'
 
@@ -25,6 +26,8 @@ export type Problem = {
   where?: string
   /** Counted from 1. */
   line?: number
+  /** The table can be rolled all the same. */
+  minor?: true
 }
 
 /** What a rollable's names mean, wherever it was written. */
@@ -108,9 +111,9 @@ export const readTables = (sources: SourceFile[]): Tables => {
     files.set(path, {source, read: readFile(text)})
   }
   for (const [path, {source, read}] of files) {
-    if (read.problems.length) broken.add(path)
-    for (const {message, where, line} of read.problems)
-      problems.push({path: source, message, where, line})
+    if (read.problems.some(({minor}) => !minor)) broken.add(path)
+    for (const problem of read.problems)
+      problems.push({path: source, ...problem})
   }
 
   const fileAt = (path: string): TableFile | undefined =>
@@ -179,6 +182,9 @@ export const readTables = (sources: SourceFile[]): Tables => {
     enter(file, new Map())
   }
 
+  /** Rollables that something rolls with a modifier, total or other dice. */
+  const adjusted = new Set<Rollable>()
+
   // Everything has a scope now, so links can be checked against their targets.
   for (const [rollable, scope] of scopes) {
     const {source, read} = files.get(scope.path)!
@@ -227,6 +233,7 @@ export const readTables = (sources: SourceFile[]): Tables => {
         report(link, "This leads to a scale, which can't be rolled.")
         return
       }
+      if (link.modifier || link.total || link.dice) adjusted.add(target)
       if (target.kind === 'bundle') {
         const tableOnly = (
           ['dice', 'total', 'modifier', 'ignore', 'unique'] as const
@@ -288,6 +295,20 @@ export const readTables = (sources: SourceFile[]): Tables => {
               `"${text}" isn't in the scale of ${stores}, which has ${names.join(', ')}.`,
             )
         }
+    }
+  }
+
+  for (const [rollable, {path, columns}] of scopes) {
+    if (rollable.kind !== 'table' || broken.has(path)) continue
+    const {source, read} = files.get(path)!
+    for (const {row, message} of checkCoverage(
+      rollable,
+      columns?.names,
+      adjusted.has(rollable),
+    )) {
+      const where = read.places.get(row ?? rollable) ?? ''
+      const line = read.lineOf(where)
+      problems.push({path: source, message, where, line, minor: true})
     }
   }
 

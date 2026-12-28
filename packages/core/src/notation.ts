@@ -51,6 +51,9 @@ export const readRange = (text: string): Range | string => {
   return {from, to}
 }
 
+export const printRange = ({from, to}: Range): string =>
+  from === to ? String(from) : `${from}-${to}`
+
 /** A row's ranges, one per column: `1-4`, `01-60/01-20`, `—/21-100`. */
 export const readRanges = (text: string): (Range | null)[] | string => {
   const ranges: (Range | null)[] = []

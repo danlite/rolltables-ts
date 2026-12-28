@@ -12,7 +12,10 @@
     "typecheck": "npm run typecheck --workspaces",
     "test": "vitest run",
     "lint": "eslint .",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "roll": "tsx packages/cli/src/main.ts roll",
+    "check:files": "tsx packages/cli/src/main.ts check",
+    "check:tables": "tsx packages/cli/src/check-tables.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

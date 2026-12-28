@@ -5,11 +5,11 @@ import {load} from './index.ts'
 const files = (tables: Record<string, string>) =>
   Object.entries(tables).map(([path, text]) => ({path: `${path}.yml`, text}))
 
-/** The problems found, as `file:line message`. */
+/** What stops a table being rolled, as `file:line message`. */
 const problemsIn = (tables: Record<string, string>): string[] =>
-  load(files(tables)).problems.map(
-    ({path, line, message}) => `${path}:${line} ${message}`,
-  )
+  load(files(tables))
+    .problems.filter(({minor}) => !minor)
+    .map(({path, line, message}) => `${path}:${line} ${message}`)
 
 /** The problems in one file, called `t`. */
 const problems = (text: string): string[] => problemsIn({t: text})
@@ -102,7 +102,7 @@ rows:
       title: 'Traveller',
       instructions: 'Roll once a day.',
       choiceHint: 'Who is it?',
-      columns: ['Coast', 'Forest'],
+      columns: {input: 'region', names: ['Coast', 'Forest']},
       inputs: [
         {name: 'temperature', scale: ['Freezing', 'Very mild', 'Hot']},
         {name: 'wealth', fallback: './wealth'},
@@ -126,7 +126,7 @@ rows:
   test('a row can be a range alone, or blank', () => {
     const library = load(
       files({
-        range: 'rows: [{row: 1, do: [Rain]}, {row: 2-3, do: [Sun]}]',
+        range: 'dice: d3\nrows: [{row: 1, do: [Rain]}, {row: 2-3, do: [Sun]}]',
         blank: 'rows: [Rain, ""]',
       }),
     )
