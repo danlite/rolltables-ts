@@ -62,6 +62,8 @@ export type RollName =
   | 'alone'
   /** An NPC's, when it was rolled on another table than the main roll uses. */
   | 'occupation'
+  /** A place's, added one at a time: `inhabitants 1`. A number isn't used twice. */
+  | `${'inhabitants' | 'locations'} ${number}`
   /** A community's. */
   | 'society'
   | 'profile'
@@ -119,7 +121,13 @@ type Table = string
  */
 type Line = string | string[]
 
-type Slot = {to: TypeId[]; many?: true; line?: Line}
+type Slot = {
+  to: TypeId[]
+  many?: true
+  line?: Line
+  /** A list that starts empty. Each one added is a roll of its own on one of these. */
+  tables?: string[]
+}
 
 /** Where a roll's input comes from: a linked entity, or one that this is in. */
 type Source = ({link: string} | {in: TypeId}) & {
@@ -237,8 +245,17 @@ export const TYPES: Record<TypeId, TypeDef> = {
     links: {
       // One slot for each district rolled. Until it is developed, it is only a type.
       districts: {to: ['place'], many: true},
-      inhabitants: {to: ['npc'], many: true, line: 'community/*inhabitant'},
-      locations: {to: ['site'], many: true, line: 'community/*location'},
+      // The tables for the settlement's kind, or for the types of its districts.
+      inhabitants: {
+        to: ['npc'],
+        many: true,
+        tables: ['community/*/basic-inhabitant', 'community/district/*/inhabitant'],
+      },
+      locations: {
+        to: ['site'],
+        many: true,
+        tables: ['community/*/basic-location', 'community/district/*/location'],
+      },
     },
   },
 
