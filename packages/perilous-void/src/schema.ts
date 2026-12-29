@@ -75,6 +75,11 @@ export type Link = {
   label?: string
   /** The rolled line it stands in for, which comes back if the link goes. */
   replaces?: RolledLine
+  /**
+   * Which of a settlement's districts it is, from 1, the base ones first. It is
+   * kept by number, not by line, so that it stays when the settlement is rerolled.
+   */
+  nth?: number
 }
 
 export type Where = {
@@ -230,12 +235,8 @@ export const TYPES: Record<TypeId, TypeDef> = {
       Complication: 'community/profile/complication',
     },
     links: {
-      // A district stays a line of its settlement's roll until it is developed.
-      districts: {
-        to: ['place'],
-        many: true,
-        line: ['community/district-type', 'community/*/additional-district'],
-      },
+      // One slot for each district rolled. Until it is developed, it is only a type.
+      districts: {to: ['place'], many: true},
       inhabitants: {to: ['npc'], many: true, line: 'community/*inhabitant'},
       locations: {to: ['site'], many: true, line: 'community/*location'},
     },
