@@ -6,6 +6,7 @@ npm workspaces: run `npm install` at the repo root, and `npm run check` there fo
 - `packages/core`: the engine. No Node or browser APIs; its tests go through `index.ts` only.
 - `packages/cli`: rolling in the terminal. From the repo root: `npm run roll` searches, `npm run roll -- <table>` rolls once (`--climate=Hot` sets an input), `npm run check:files` lists problems in the tables, and `npm run check:tables` also rolls every row of the real tables. `-- --root=<folder>` points any of them elsewhere.
 - `packages/browser`: rolling in the browser, for finding and rolling any table. From the repo root: `npm run browse` opens it at http://localhost:5210. It shows edits to the tables, and to the README in each folder, at once. It is never built into files, since those would hold private book text. `src/components/ui` comes from shadcn (Base UI).
+- `packages/perilous-void`: the Perilous Void prep generator. So far only `src/schema.ts`: what it saves, and what it knows about each type of entity.
 
 There is no build step; packages import each other's TypeScript.
 Table content lives in the sibling repo `../rolltables-private/tables`, which is private: never copy book text here. How tables are written is in `docs/v3-syntax.md`.
