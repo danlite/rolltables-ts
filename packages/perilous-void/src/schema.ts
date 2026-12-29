@@ -60,6 +60,8 @@ export type RollName =
   | 'name'
   /** A society's roll from before it was given a parent, to go back to. */
   | 'alone'
+  /** An NPC's, when it was rolled on another table than the main roll uses. */
+  | 'occupation'
   /** A community's. */
   | 'society'
   | 'profile'
@@ -135,6 +137,11 @@ export type TypeDef = {
    */
   without?: string[]
   /**
+   * Other tables that a line can be rolled on. That is a roll of its own, which
+   * shows in the line's place. It names its table, so the choice is saved.
+   */
+  sources?: Partial<Record<RollName, {line: string; tables: string[]}>>
+  /**
    * Copied into the roll's inputs, for the tables that have that input. If the
    * source changes later, the roll keeps the old value until a person asks for
    * the new one.
@@ -164,6 +171,16 @@ export const TYPES: Record<TypeId, TypeDef> = {
       faction: {to: ['faction'], line: 'faction/profile/type'},
     },
     without: ['npc/detail', 'faction/profile/type'],
+    sources: {
+      occupation: {
+        line: 'npc/occupation',
+        tables: [
+          'development/job/*-npc',
+          'community/district/*/inhabitant',
+          'community/*/basic-inhabitant',
+        ],
+      },
+    },
   },
 
   society: {
