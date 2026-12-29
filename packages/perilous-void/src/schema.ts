@@ -49,8 +49,12 @@ export type Details = {
   lines: {label: string; text: string}[]
   /** By slot. `related` is open to every type, for ties no table suggests. */
   links: Record<string, Link[]>
-  /** Rolled lines taken off. Their rolls are kept, so they can be put back. */
-  removed?: RolledLine[]
+  /**
+   * Rolled lines that a person emptied. They stay empty through a reroll of the
+   * whole, until they are rolled themselves. A deferred line needs no mark here:
+   * its roll is closed again.
+   */
+  cleared?: RolledLine[]
 }
 
 export type RolledLine = {roll: RollName; at: Address}
@@ -62,8 +66,8 @@ export type RollName =
   | 'alone'
   /** An NPC's, when it was rolled on another table than the main roll uses. */
   | 'occupation'
-  /** A place's, added one at a time: `inhabitants 1`. A number isn't used twice. */
-  | `${'inhabitants' | 'locations'} ${number}`
+  /** In a list, added one at a time: `details 1`. A number that is linked to isn't used again. */
+  | `${'inhabitants' | 'locations' | 'details'} ${number}`
   /** A community's. */
   | 'society'
   | 'profile'
@@ -145,10 +149,10 @@ export type TypeDef = {
   card: Record<string, Line>
   links: Record<string, Slot>
   /**
-   * Rolled lines that a new one starts without, until they are put back. A line
-   * that repeats starts with none, and is added to one at a time.
+   * Lists of rolls that can't be links, by the tables that each is rolled on.
+   * They work as a slot's `tables` do, and show in place of the main roll's own.
    */
-  without?: string[]
+  lists?: Record<string, {tables: Table[]}>
   /**
    * Other tables that a line can be rolled on. That is a roll of its own, which
    * shows in the line's place. It names its table, so the choice is saved.
@@ -183,7 +187,7 @@ export const TYPES: Record<TypeId, TypeDef> = {
       species: {to: ['lifeform', 'robot'], line: 'npc/species'},
       faction: {to: ['faction'], line: 'faction/profile/type'},
     },
-    without: ['npc/detail', 'faction/profile/type'],
+    lists: {details: {tables: ['npc/detail']}},
     sources: {
       occupation: {
         line: 'npc/occupation',
