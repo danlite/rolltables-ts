@@ -49,7 +49,11 @@ export type Details = {
   lines: {label: string; text: string}[]
   /** By slot. `related` is open to every type, for ties no table suggests. */
   links: Record<string, Link[]>
+  /** Rolled lines taken off. Their rolls are kept, so they can be put back. */
+  removed?: RolledLine[]
 }
+
+export type RolledLine = {roll: RollName; at: Address}
 
 export type RollName =
   | 'main'
@@ -68,7 +72,7 @@ export type Link = {
   /** What the tie is, such as "rivals". */
   label?: string
   /** The rolled line it stands in for, which comes back if the link goes. */
-  replaces?: {roll: RollName; at: Address}
+  replaces?: RolledLine
 }
 
 export type Where = {
@@ -126,6 +130,11 @@ export type TypeDef = {
   card: Record<string, Line>
   links: Record<string, Slot>
   /**
+   * Rolled lines that a new one starts without, until they are put back. A line
+   * that repeats starts with none, and is added to one at a time.
+   */
+  without?: string[]
+  /**
    * Copied into the roll's inputs, for the tables that have that input. If the
    * source changes later, the roll keeps the old value until a person asks for
    * the new one.
@@ -154,6 +163,7 @@ export const TYPES: Record<TypeId, TypeDef> = {
       species: {to: ['lifeform', 'robot'], line: 'npc/species'},
       faction: {to: ['faction'], line: 'faction/profile/type'},
     },
+    without: ['npc/detail', 'faction/profile/type'],
   },
 
   society: {
